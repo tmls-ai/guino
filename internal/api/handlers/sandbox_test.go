@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
@@ -395,4 +396,47 @@ func TestSandboxHandler_Create_RefusedStorage(t *testing.T) {
 	cfg.DefaultTmpfs = []config.TmpfsDefault{{Path: "/tmp", Size: "lots"}}
 	broken := engine.NewEngine(mock, st, cfg, config.S3Config{}, config.DefaultConfig().Resource, netpolicy.Policy{}, slog.Default())
 	assert.Equal(t, http.StatusInternalServerError, create(NewSandboxHandler(broken, slog.Default()), `{}`).Code)
+}
+
+// A file over the limit is refused whole, not cut and called written.
+func TestFileHandler_WriteFile_TooLarge(t *testing.T) {
+	eng, mock := newTestEngineWithMock(t)
+	sb, err := eng.CreateSandbox(t.Context(), runtime.SandboxConfig{})
+	require.NoError(t, err)
+	written := 0
+	mock.FileFn = func(string) error { written++; return nil }
+	r := chi.NewRouter()
+	r.Put("/{id}/files", NewFileHandler(eng, slog.Default()).WriteFile)
+	put := func(size int) int {
+		w := httptest.NewRecorder()
+		r.ServeHTTP(w, httptest.NewRequest("PUT", "/"+sb.ID+"/files?path=/a", bytes.NewReader(make([]byte, size))))
+		return w.Code
+	}
+	assert.Equal(t, http.StatusRequestEntityTooLarge, put(maxUploadSize+1))
+	assert.Zero(t, written)
+	assert.Equal(t, http.StatusOK, put(maxUploadSize))
+}
+
+func TestSnapshotHandler_Restore(t *testing.T) {
+	eng, mock := newTestEngineWithMock(t)
+	r := chi.NewRouter()
+	r.Post("/{snapshotId}/restore", NewSnapshotHandler(eng, slog.Default()).Restore)
+	restore := func() *httptest.ResponseRecorder {
+		w := httptest.NewRecorder()
+		r.ServeHTTP(w, httptest.NewRequest("POST", "/snap-1/restore", nil))
+		return w
+	}
+
+	// The answer is a whole sandbox, as from a create.
+	w := restore()
+	require.Equal(t, http.StatusCreated, w.Code)
+	var resp sandboxResponse
+	require.NoError(t, json.Unmarshal(w.Body.Bytes(), &resp))
+	assert.Equal(t, "den/snapshot:snap-1", resp.Image)
+	assert.False(t, resp.CreatedAt.IsZero())
+
+	mock.SnapshotImageFn = func(id string) (string, error) {
+		return "", fmt.Errorf("%w: %s", runtime.ErrSnapshotNotFound, id)
+	}
+	assert.Equal(t, http.StatusNotFound, restore().Code)
 }

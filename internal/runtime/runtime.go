@@ -21,6 +21,9 @@ var ErrImageNotFound = errors.New("sandbox image not present on this machine")
 // path", and it cost real debugging time on a run that had in fact succeeded.
 var ErrFileNotFound = errors.New("file not found")
 
+// ErrSnapshotNotFound is a snapshot ID without an image.
+var ErrSnapshotNotFound = errors.New("snapshot not found")
+
 // ErrContainerNotRunning is an exec the container refused because it was not
 // running (Docker answers a conflict for a stopped, restarting or paused one).
 // Nothing ran, so the caller may start the container and try again.

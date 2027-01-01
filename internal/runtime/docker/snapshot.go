@@ -63,7 +63,7 @@ func (r *DockerRuntime) SnapshotImage(ctx context.Context, snapshotID string) (s
 		return "", fmt.Errorf("listing snapshot images: %w", err)
 	}
 	if len(images) == 0 {
-		return "", fmt.Errorf("snapshot not found: %s", snapshotID)
+		return "", fmt.Errorf("%w: %s", runtime.ErrSnapshotNotFound, snapshotID)
 	}
 	return "den/snapshot:" + snapshotID, nil
 }
@@ -82,7 +82,7 @@ func (r *DockerRuntime) ListSnapshots(ctx context.Context, sandboxID string) ([]
 		return nil, fmt.Errorf("listing snapshot images: %w", err)
 	}
 
-	var snapshots []runtime.SnapshotInfo
+	snapshots := []runtime.SnapshotInfo{} // none is [] in JSON, not null
 	for _, img := range images {
 		snapshots = append(snapshots, runtime.SnapshotInfo{
 			ID:        img.Labels[labelSnapshotID],
@@ -105,7 +105,7 @@ func (r *DockerRuntime) RemoveSnapshot(ctx context.Context, snapshotID string) e
 		return fmt.Errorf("finding snapshot image: %w", err)
 	}
 	if len(images) == 0 {
-		return fmt.Errorf("snapshot not found: %s", snapshotID)
+		return fmt.Errorf("%w: %s", runtime.ErrSnapshotNotFound, snapshotID)
 	}
 
 	_, err = r.cli.ImageRemove(ctx, images[0].ID, image.RemoveOptions{Force: true})
