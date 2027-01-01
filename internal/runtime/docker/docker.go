@@ -730,6 +730,9 @@ func (r *DockerRuntime) Remove(ctx context.Context, id string) error {
 // Info returns information about the sandbox container.
 func (r *DockerRuntime) Info(ctx context.Context, id string) (*runtime.SandboxInfo, error) {
 	inspect, err := r.cli.ContainerInspect(ctx, r.containerName(id))
+	if cerrdefs.IsNotFound(err) {
+		return nil, fmt.Errorf("inspecting container %s: %w: %w", id, runtime.ErrContainerNotFound, err)
+	}
 	if err != nil {
 		return nil, fmt.Errorf("inspecting container %s: %w", id, err)
 	}
