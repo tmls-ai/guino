@@ -47,7 +47,7 @@ func New(baseURL string, opts ...Option) *Client {
 	c := &Client{
 		baseURL: baseURL,
 		httpClient: &http.Client{
-			Timeout: 120 * time.Second,
+			Timeout: defaultTimeout,
 		},
 	}
 	for _, opt := range opts {
@@ -133,6 +133,9 @@ type ExecResult struct {
 	ExitCode int    `json:"exit_code"`
 	Stdout   string `json:"stdout"`
 	Stderr   string `json:"stderr"`
+	// Truncated reports that the output was longer than the server keeps, 16 MiB
+	// for both streams together.
+	Truncated bool `json:"truncated,omitempty"`
 }
 
 // SnapshotInfo holds snapshot metadata.
@@ -219,13 +222,36 @@ type ExecOpts struct {
 	Timeout int               `json:"timeout,omitempty"` // seconds
 }
 
-// Exec runs a command in a sandbox.
+// defaultTimeout bounds a call, unless WithHTTPClient sets another client.
+const defaultTimeout = 120 * time.Second
+
+// maxExecTimeout is the longest the server lets one exec take, in seconds.
+const maxExecTimeout = 300
+
+// Exec runs a command in a sandbox. A client with the default timeout waits
+// longer for it than for other calls: as long as the server lets the command
+// run, and 90 seconds more, because a dead container may have to start first.
+// A timeout set through WithHTTPClient is kept.
 func (c *Client) Exec(ctx context.Context, id string, opts ExecOpts) (*ExecResult, error) {
+	c = c.forExec(opts.Timeout)
 	var result ExecResult
 	if err := c.post(ctx, "/api/v1/sandboxes/"+id+"/exec", opts, &result); err != nil {
 		return nil, err
 	}
 	return &result, nil
+}
+
+// forExec returns the client to run a command with, whose timeout is in seconds.
+func (c *Client) forExec(timeout int) *Client {
+	if c.httpClient.Timeout != defaultTimeout {
+		return c
+	}
+	if timeout <= 0 || timeout > maxExecTimeout {
+		timeout = maxExecTimeout
+	}
+	hc := *c.httpClient
+	hc.Timeout = max(defaultTimeout, time.Duration(timeout+90)*time.Second)
+	return &Client{baseURL: c.baseURL, apiKey: c.apiKey, httpClient: &hc}
 }
 
 // ReadFile reads a file from a sandbox.

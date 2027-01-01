@@ -306,7 +306,7 @@ Request body:
 | `cmd` | string[] | **required** | Command and arguments |
 | `env` | object | `{}` | Additional environment variables |
 | `workdir` | string | `""` | Working directory inside sandbox |
-| `timeout` | int | `30` | Timeout in seconds (max 300) |
+| `timeout` | int | `300` | Timeout in seconds (max 300) |
 
 Response `200 OK`:
 ```json
@@ -317,10 +317,26 @@ Response `200 OK`:
 }
 ```
 
+At most 16 MiB of output are kept, both streams together. A command that prints more still runs to its end; the answer then has the beginning of the output, `"truncated": true` and a last line in `stderr` that says so. The same marks a command that ended just before its timeout when the end of its output did not arrive.
+
+When the timeout passes first, the answer is `408` with the output so far:
+```json
+{
+  "error": "command timed out and may still be running in the sandbox",
+  "stdout": "first lines\n",
+  "stderr": ""
+}
+```
+
+The Go, Python and TypeScript clients raise an error with the `error` text only; the output so far is in the raw answer. The `fetch` of Node.js gives up after 300 seconds on its own, so give a command less than that from TypeScript.
+
+The process itself is not ended and no longer keeps the sandbox from expiring. Do not let an HTTP client repeat a `408` on its own: the command would run twice. For work that takes longer than five minutes use a session.
+
 Error responses:
-- `400` — Invalid request (empty cmd)
-- `404` — Sandbox not found
-- `409` — Sandbox is not running
+- `400`: Invalid request (empty cmd)
+- `404`: Sandbox not found
+- `408`: The command did not end within its timeout
+- `409`: Sandbox is not running
 
 ### Execute Command (WebSocket Streaming)
 
@@ -353,7 +369,7 @@ On error:
 {"type": "error", "data": "execution failed"}
 ```
 
-The connection closes after the `exit` message.
+The connection closes after the `exit` or `error` message. When the timeout passes, the last message is an `error`. If the command ended just before it, its last output has five seconds to be read; what is missing after that is said in a `stderr` message before the `exit`. Without a `timeout` a stream has no time limit.
 
 ---
 

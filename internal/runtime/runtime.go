@@ -30,6 +30,10 @@ var ErrContainerNotRunning = errors.New("sandbox container is not running")
 // them is nearly full.
 var ErrDiskFull = errors.New("the disk of Docker on this host is nearly full, free some space first")
 
+// ErrExecTimeout is an exec whose own timeout passed before its command ended.
+// The command may still be running in the sandbox.
+var ErrExecTimeout = errors.New("command timed out and may still be running in the sandbox")
+
 // ErrMemoryThrottleUnsupported reports that the runtime cannot set a soft
 // memory limit (cgroup v2 memory.high) on this host. Pressure throttling then
 // does nothing: the only other knob is the hard limit, and a hard limit lowered
@@ -211,11 +215,14 @@ type ExecResult struct {
 	ExitCode int    `json:"exit_code"`
 	Stdout   string `json:"stdout"`
 	Stderr   string `json:"stderr"`
+	// Truncated reports that a stream was longer than the runtime keeps and
+	// only its beginning is here.
+	Truncated bool `json:"truncated,omitempty"`
 }
 
 // ExecStreamMessage represents a single message from a streaming exec.
 type ExecStreamMessage struct {
-	Type string `json:"type"` // "stdout", "stderr", "exit"
+	Type string `json:"type"` // "stdout", "stderr", "exit", "error"
 	Data string `json:"data"`
 }
 
@@ -279,6 +286,8 @@ type Runtime interface {
 	List(ctx context.Context) ([]SandboxInfo, error)
 
 	// Execution
+	// Exec waits for the command. When opts.Timeout passes first it returns
+	// ErrExecTimeout together with the output so far.
 	Exec(ctx context.Context, id string, opts ExecOpts) (*ExecResult, error)
 	ExecStream(ctx context.Context, id string, opts ExecOpts) (ExecStream, error)
 

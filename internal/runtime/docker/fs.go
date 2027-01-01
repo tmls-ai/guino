@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"time"
 
@@ -16,7 +17,7 @@ import (
 	"github.com/tmls-ai/guino/internal/runtime"
 )
 
-// catError classifies a failed `cat`. It says "No such file or directory" for a
+// catError classifies a failed `cat` or `head`. It says "No such file or directory" for a
 // missing path and something else for an unreadable one; only the first is a
 // 404, and it is the common case by far.
 func catError(path, id, stderr string) error {
@@ -34,25 +35,29 @@ func lsError(path, id, stderr string) error {
 	return fmt.Errorf("listing dir %s in %s: %s", path, id, stderr)
 }
 
-// ReadFile reads a file from the container using exec-based cat approach.
+// ReadFile reads a file of at most maxReadFileSize from the container.
 // Uses exec instead of CopyFromContainer because the latter fails with read-only rootfs.
+// head and not cat: a path that never ends, such as a link to /dev/zero, then
+// ends inside the container too.
 func (r *DockerRuntime) ReadFile(ctx context.Context, id string, path string) ([]byte, error) {
-	result, err := r.Exec(ctx, id, runtime.ExecOpts{
-		Cmd: []string{"cat", path},
-	})
+	out, err := r.exec(ctx, id, runtime.ExecOpts{
+		Cmd:     []string{"head", "-c", strconv.Itoa(maxReadFileSize + 1), path},
+		Timeout: fileTimeout,
+	}, maxReadFileSize+1)
 	if err != nil {
 		return nil, fmt.Errorf("reading file %s in %s: %w", path, id, err)
 	}
-	if result.ExitCode != 0 {
-		return nil, catError(path, id, result.Stderr)
+	if out.exitCode != 0 {
+		return nil, catError(path, id, out.stderr.String())
+	}
+	if out.cut {
+		return nil, fmt.Errorf("reading file %s in %s: the end did not arrive in time", path, id)
+	}
+	if out.truncated || out.stdout.Len() > maxReadFileSize {
+		return nil, fmt.Errorf("file too large: more than %d bytes", maxReadFileSize)
 	}
 
-	content := []byte(result.Stdout)
-	if int64(len(content)) > maxReadFileSize {
-		return nil, fmt.Errorf("file too large: %d bytes (max %d)", len(content), maxReadFileSize)
-	}
-
-	return content, nil
+	return out.stdout.Bytes(), nil
 }
 
 // WriteFile writes a file to the container using exec-based approach.
@@ -61,7 +66,13 @@ func (r *DockerRuntime) ReadFile(ctx context.Context, id string, path string) ([
 // handles tmpfs correctly. The content goes in on stdin: carried in the
 // command line it hit the argument size limit, so files of a few MB failed.
 // The path is the script's "$1", so no shell ever parses it.
+//
+// A caller that leaves does not stop it: the connection's end looks like the
+// end of the input to cat, so the old content would be replaced by a part of
+// the new one.
 func (r *DockerRuntime) WriteFile(ctx context.Context, id string, path string, content []byte) error {
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), fileTimeout)
+	defer cancel()
 	dir := filepath.Dir(path)
 
 	// Ensure parent directory exists
@@ -95,19 +106,24 @@ func writeFileCmd(path string) []string {
 
 // ListDir lists the contents of a directory in the container.
 func (r *DockerRuntime) ListDir(ctx context.Context, id string, path string) ([]runtime.FileInfo, error) {
-	result, err := r.Exec(ctx, id, runtime.ExecOpts{
+	out, err := r.exec(ctx, id, runtime.ExecOpts{
 		// Both GNU coreutils and BusyBox support --full-time. The equivalent
 		// GNU-only --time-style flag breaks file listing and S3 cleanup on Alpine.
-		Cmd: []string{"ls", "-la", "--full-time", path},
-	})
+		Cmd:     []string{"ls", "-la", "--full-time", path},
+		Timeout: fileTimeout,
+	}, maxListOutput)
 	if err != nil {
 		return nil, fmt.Errorf("listing dir %s in %s: %w", path, id, err)
 	}
-	if result.ExitCode != 0 {
-		return nil, lsError(path, id, result.Stderr)
+	if out.exitCode != 0 {
+		return nil, lsError(path, id, out.stderr.String())
 	}
 
-	return parseLsOutput(result.Stdout, path), nil
+	if out.truncated || out.cut {
+		return nil, fmt.Errorf("listing dir %s in %s: the list is too long or did not arrive in time", path, id)
+	}
+
+	return parseLsOutput(out.stdout.String(), path), nil
 }
 
 // Stat returns metadata for a single file or directory in the container.
@@ -177,6 +193,13 @@ func (r *DockerRuntime) RemoveFile(ctx context.Context, id string, path string) 
 }
 
 const maxReadFileSize = 100 * 1024 * 1024 // 100MB
+
+// maxListOutput bounds the listing of one directory, about a million entries.
+const maxListOutput = 100 << 20
+
+// fileTimeout ends a file call that hangs, such as a read of a pipe nobody
+// writes to.
+const fileTimeout = 5 * time.Minute
 
 func parseLsOutput(output string, basePath string) []runtime.FileInfo {
 	var files []runtime.FileInfo

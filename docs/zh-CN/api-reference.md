@@ -178,7 +178,7 @@ Content-Type: application/json
 | `cmd` | string[] | **必填** | 命令及参数 |
 | `env` | object | `{}` | 附加环境变量 |
 | `workdir` | string | `""` | 沙箱内的工作目录 |
-| `timeout` | int | `30` | 超时时间（秒，最大 300） |
+| `timeout` | int | `300` | 超时时间（秒，最大 300） |
 
 响应 `200 OK`：
 ```json
@@ -192,7 +192,10 @@ Content-Type: application/json
 错误响应：
 - `400` — 无效请求（空命令）
 - `404` — 沙箱未找到
+- `408`：命令未在超时时间内结束。响应包含 `error` 以及此前的 `stdout` 和 `stderr`。进程可能仍在沙箱中运行，请勿让 HTTP 客户端自动重试
 - `409` — 沙箱未在运行
+
+两个输出流合计最多保留 16 MiB。超出时命令仍会运行至结束，响应包含输出的开头部分、`"truncated": true`，并在 `stderr` 末尾附上一行说明。
 
 ### WebSocket 流式执行
 
@@ -213,6 +216,8 @@ Upgrade: websocket
 {"type": "stderr", "data": "错误行\n"}
 {"type": "exit", "data": "0"}
 ```
+
+超时后，最后一条消息的类型为 `error`。
 
 ---
 
