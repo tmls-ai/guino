@@ -307,6 +307,7 @@ func TestReaperIsBoundedAndBacksOff(t *testing.T) {
 	time.Sleep(5 * time.Millisecond)
 	env.eng.reapExpired()
 	env.eng.reapExpired() // a second tick while both workers are stuck
+	require.Eventually(t, func() bool { return peak() >= 2 }, 10*time.Second, time.Millisecond)
 	time.Sleep(50 * time.Millisecond)
 	assert.Equal(t, 2, peak(), "two workers, however many are due")
 	close(release)

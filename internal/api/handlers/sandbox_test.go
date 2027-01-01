@@ -328,7 +328,7 @@ func TestSandboxHandler_Keep(t *testing.T) {
 		return nil, errors.New("no such container")
 	}
 	lost := func(string) error { return errors.New("no such container") }
-	mock.StopFn, mock.StartFn, mock.WriteFn = lost, lost, lost
+	mock.StopFn, mock.StartFn, mock.FileFn = lost, lost, lost
 	sessions, files := NewSessionHandler(eng, slog.Default()), NewFileHandler(eng, slog.Default())
 	r := chi.NewRouter()
 	r.Post("/{id}/exec", NewExecHandler(eng, slog.Default()).Exec)
@@ -338,11 +338,19 @@ func TestSandboxHandler_Keep(t *testing.T) {
 	r.Post("/{id}/snapshots", NewSnapshotHandler(eng, slog.Default()).Create)
 	r.Get("/{id}/stats", NewStatsHandler(eng, slog.Default()).SandboxStats)
 	r.Put("/{id}/files", files.WriteFile)
+	r.Get("/{id}/files", files.ReadFile)
+	r.Delete("/{id}/files", files.RemoveFile)
+	r.Get("/{id}/files/list", files.ListDir)
+	r.Get("/{id}/files/stat", files.Stat)
+	r.Post("/{id}/files/mkdir", files.MkDir)
+	r.Get("/{id}/files/download", files.Download)
 	r.Handle("/{id}/proxy/{port}/*", http.HandlerFunc(NewProxyHandler(eng, slog.Default(), nil).Proxy))
 	base := "/" + eng.ListSandboxes()[0].ID
 	for _, c := range [][3]string{
 		{"PUT", "/files?path=/a", "a"}, {"POST", "/exec", `{"cmd":["true"]}`}, {"POST", "/sessions", `{"name":"a"}`},
 		{"POST", "/snapshots", `{"name":"a"}`}, {"GET", "/stats", ""}, {"POST", "/stop", ""}, {"POST", "/start", ""}, {"GET", "/proxy/80/", ""},
+		{"GET", "/files?path=/a", ""}, {"DELETE", "/files?path=/a", ""}, {"GET", "/files/list?path=/", ""},
+		{"GET", "/files/stat?path=/a", ""}, {"POST", "/files/mkdir?path=/a", `{"path":"/a"}`}, {"GET", "/files/download?path=/a", ""},
 	} {
 		w = httptest.NewRecorder()
 		r.ServeHTTP(w, httptest.NewRequest(c[0], base+c[1], strings.NewReader(c[2])))

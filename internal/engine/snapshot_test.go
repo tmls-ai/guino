@@ -19,10 +19,18 @@ import (
 	"github.com/tmls-ai/guino/internal/store"
 )
 
-// failingStore refuses to save or read snapshots when told to.
+// failingStore refuses to save or read snapshots, or to save sandboxes, when told to.
 type failingStore struct {
 	store.Store
-	save, get error
+	save, get   error
+	saveSandbox error
+}
+
+func (s *failingStore) SaveSandbox(r *store.SandboxRecord) error {
+	if s.saveSandbox != nil {
+		return s.saveSandbox
+	}
+	return s.Store.SaveSandbox(r)
 }
 
 func (s *failingStore) SaveSnapshot(r *store.SnapshotRecord) error {
