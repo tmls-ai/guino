@@ -697,13 +697,7 @@ A snapshot without stored settings (taken by a version before this was recorded)
 
 > **Note:** Environment variables set at creation are part of the snapshot image and are present in the restored sandbox. Treat a snapshot as you treat the secrets its sandbox was given, and delete it when it is no longer needed.
 
-Response `201 Created`:
-```json
-{
-  "id": "new_sandbox_id",
-  "status": "running"
-}
-```
+Response `201 Created`: the new sandbox, in the same form as from a create. `404` when there is no such snapshot.
 
 ### Delete Snapshot
 
