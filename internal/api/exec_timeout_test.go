@@ -83,3 +83,39 @@ func TestExec_TimeoutAnswers408WithTheOutput(t *testing.T) {
 	assert.Equal(t, "half", body["stdout"])
 	assert.Contains(t, body["error"], "timed out")
 }
+
+// A file may take longer to arrive than the server's timeouts, and the answer
+// still gets out.
+func TestWriteFile_OutlivesTheServerTimeouts(t *testing.T) {
+	url := strings.TrimSuffix(execServer(t, enginetest.NewMockRuntime()), "/exec") + "/files?path=/a"
+	body, w := io.Pipe()
+	go func() {
+		_, _ = w.Write([]byte("first"))
+		time.Sleep(1500 * time.Millisecond)
+		_, _ = w.Write([]byte("last"))
+		_ = w.Close()
+	}()
+	req, err := http.NewRequest(http.MethodPut, url, body)
+	require.NoError(t, err)
+	resp, err := http.DefaultClient.Do(req)
+	require.NoError(t, err)
+	defer func() { _ = resp.Body.Close() }()
+	assert.Equal(t, http.StatusOK, resp.StatusCode)
+}
+
+// The body of an upload has a limit before it is written to the disk.
+func TestUpload_TooLarge(t *testing.T) {
+	url := strings.TrimSuffix(execServer(t, enginetest.NewMockRuntime()), "/exec") + "/files/upload"
+	head := "--b\r\nContent-Disposition: form-data; name=\"path\"\r\n\r\n/a\r\n--b\r\n" +
+		"Content-Disposition: form-data; name=\"file\"; filename=\"a\"\r\n\r\n"
+	body := io.MultiReader(strings.NewReader(head), io.LimitReader(zeros{}, 102<<20), strings.NewReader("\r\n--b--\r\n"))
+	resp, err := http.Post(url, "multipart/form-data; boundary=b", body)
+	require.NoError(t, err)
+	defer func() { _ = resp.Body.Close() }()
+	got, _ := io.ReadAll(resp.Body)
+	assert.Equal(t, http.StatusRequestEntityTooLarge, resp.StatusCode, string(got))
+}
+
+type zeros struct{}
+
+func (zeros) Read(p []byte) (int, error) { clear(p); return len(p), nil }

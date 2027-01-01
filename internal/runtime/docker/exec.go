@@ -9,6 +9,7 @@ import (
 	"strconv"
 	"sync"
 	"time"
+	"unicode/utf8"
 
 	cerrdefs "github.com/containerd/errdefs"
 	"github.com/docker/docker/api/types/container"
@@ -246,6 +247,45 @@ func (s *dockerExecStream) Close() error {
 	return nil
 }
 
+// pump sends what r delivers until it ends or the stream is closed. A character
+// whose bytes arrive in two reads is sent whole: each message becomes JSON text,
+// which would replace both halves.
+func (s *dockerExecStream) pump(kind string, r io.Reader) {
+	buf, held := make([]byte, 4096), 0
+	for {
+		n, err := r.Read(buf[held:])
+		n += held
+		end := n
+		if err == nil {
+			end = wholeRunes(buf[:n])
+		}
+		if end > 0 {
+			select {
+			case s.ch <- runtime.ExecStreamMessage{Type: kind, Data: string(buf[:end])}:
+			case <-s.done:
+				return
+			}
+		}
+		if err != nil {
+			return
+		}
+		held = copy(buf, buf[end:n])
+	}
+}
+
+// wholeRunes is the length of b without a character cut off at its end.
+func wholeRunes(b []byte) int {
+	for i := len(b) - 1; i >= 0 && i > len(b)-utf8.UTFMax; i-- {
+		if utf8.RuneStart(b[i]) {
+			if !utf8.FullRune(b[i:]) {
+				return i
+			}
+			break
+		}
+	}
+	return len(b)
+}
+
 // ExecStream runs a command inside the container and returns a streaming interface.
 func (r *DockerRuntime) ExecStream(ctx context.Context, id string, opts runtime.ExecOpts) (runtime.ExecStream, error) {
 	var cancel context.CancelFunc
@@ -311,41 +351,8 @@ func (r *DockerRuntime) ExecStream(ctx context.Context, id string, opts runtime.
 		var wg sync.WaitGroup
 		wg.Add(2)
 
-		go func() {
-			defer wg.Done()
-			buf := make([]byte, 4096)
-			for {
-				n, err := stdoutR.Read(buf)
-				if n > 0 {
-					select {
-					case stream.ch <- runtime.ExecStreamMessage{Type: "stdout", Data: string(buf[:n])}:
-					case <-stream.done:
-						return
-					}
-				}
-				if err != nil {
-					return
-				}
-			}
-		}()
-
-		go func() {
-			defer wg.Done()
-			buf := make([]byte, 4096)
-			for {
-				n, err := stderrR.Read(buf)
-				if n > 0 {
-					select {
-					case stream.ch <- runtime.ExecStreamMessage{Type: "stderr", Data: string(buf[:n])}:
-					case <-stream.done:
-						return
-					}
-				}
-				if err != nil {
-					return
-				}
-			}
-		}()
+		go func() { defer wg.Done(); stream.pump("stdout", stdoutR) }()
+		go func() { defer wg.Done(); stream.pump("stderr", stderrR) }()
 
 		code, cut, err := r.finishExec(ctx, execResp.ID, read, attachResp.Close)
 		wg.Wait()

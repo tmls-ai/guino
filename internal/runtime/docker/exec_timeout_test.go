@@ -10,7 +10,9 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
+	"testing/iotest"
 	"time"
+	"unicode/utf8"
 
 	"github.com/docker/docker/client"
 	"github.com/docker/docker/pkg/stdcopy"
@@ -222,5 +224,22 @@ func TestExecStream_CloseEndsTheGoroutine(t *testing.T) {
 	case <-ended:
 	case <-time.After(time.Second):
 		t.Fatal("the stream's goroutine is still waiting")
+	}
+}
+
+// A character whose bytes arrive in two reads stays one character, whatever its
+// length, and bytes that are no text still arrive.
+func TestExecStream_KeepsCharactersWhole(t *testing.T) {
+	t.Parallel()
+	for _, want := range []string{"a" + strings.Repeat("é", 5000), strings.Repeat("a€😀", 3000), "\xff\xfe\xe2\x82"} {
+		s := &dockerExecStream{ch: make(chan runtime.ExecStreamMessage, 1000), done: make(chan struct{})}
+		s.pump("stdout", iotest.HalfReader(strings.NewReader(want)))
+		close(s.ch)
+		var got strings.Builder
+		for m := range s.ch {
+			require.True(t, utf8.ValidString(m.Data) || !utf8.ValidString(want), "a cut character")
+			got.WriteString(m.Data)
+		}
+		require.Equal(t, want, got.String())
 	}
 }
