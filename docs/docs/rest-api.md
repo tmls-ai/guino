@@ -39,7 +39,7 @@ POST /api/v1/sandboxes
   "memory": 536870912,
   "pid_limit": 1024,
   "ports": [
-    {"sandbox_port": 3000, "host_port": 0, "protocol": "tcp"}
+    {"sandbox_port": 3000, "host_port": 3000, "protocol": "tcp"}
   ],
   "storage": {
     "volumes": [
@@ -69,7 +69,7 @@ POST /api/v1/sandboxes
 | `cpu` | int | `0` | CPU in NanoCPUs (1e9 = 1 core) |
 | `memory` | int | `0` | Memory in bytes; default 0 means unlimited |
 | `pid_limit` | int | `256` | Maximum processes and threads (cgroup `pids.max`); default 0 uses `sandbox.default_pid_limit` (256). Negative values return `400`. Browser workloads (Chrome, ffmpeg) need more: one Remotion render uses about 210 threads |
-| `ports` | array | `[]` | Port mappings (`host_port: 0` for auto-assign) |
+| `ports` | array | `[]` | Port mappings; both ports are 1 to 65535 |
 | `storage` | object | `null` | Storage configuration (see below) |
 | `keep` | bool | `false` | Only a `DELETE` removes the sandbox (see [Kept sandboxes](../api-reference.md#kept-sandboxes)). Needs `name` |
 | `name` | string | `""` | Name of a kept sandbox, unique on the server (else `409`, `"code": "name_taken"`) |
@@ -118,14 +118,17 @@ Response `201`:
 }
 ```
 
-### List / Get / Stop / Destroy
+### List / Get / Stop / Start / Destroy
 
 ```
 GET    /api/v1/sandboxes          → List all sandboxes
 GET    /api/v1/sandboxes/{id}     → Get sandbox details
 POST   /api/v1/sandboxes/{id}/stop → Stop sandbox
+POST   /api/v1/sandboxes/{id}/start → Start a stopped sandbox
 DELETE /api/v1/sandboxes/{id}     → Destroy sandbox (204)
 ```
+
+Kept sandboxes, labels, saved state and the lease, archive and drain calls are in the [API reference](../api-reference.md#kept-sandboxes).
 
 ## Command Execution
 
@@ -190,11 +193,14 @@ All file paths via `path` query parameter. Must be absolute. Writable locations:
 GET    /api/v1/sandboxes/{id}/files?path=/tmp/hello.py          → Read file
 PUT    /api/v1/sandboxes/{id}/files?path=/tmp/hello.py          → Write file (raw body)
 GET    /api/v1/sandboxes/{id}/files/list?path=/tmp              → List directory
-POST   /api/v1/sandboxes/{id}/files/mkdir?path=/tmp/mydir       → Create directory (204)
-DELETE /api/v1/sandboxes/{id}/files?path=/tmp/hello.py           → Delete file/dir (204)
+GET    /api/v1/sandboxes/{id}/files/stat?path=/tmp/hello.py     → One file's entry, as in a listing
+POST   /api/v1/sandboxes/{id}/files/mkdir?path=/tmp/mydir       → Create directory
+DELETE /api/v1/sandboxes/{id}/files?path=/tmp/hello.py           → Delete file/dir
 POST   /api/v1/sandboxes/{id}/files/upload?path=/tmp/data.bin   → Upload (multipart, max 100MB)
 GET    /api/v1/sandboxes/{id}/files/download?path=/tmp/hello.py → Download (attachment)
 ```
+
+Writing, uploading, creating and deleting answer `200` with `{"success": true}`.
 
 A file read and a directory listing end after five minutes and are limited to 100 MiB; over that they are an error.
 
@@ -328,8 +334,7 @@ System-wide:
 {
   "total_sandboxes": 5,
   "running_sandboxes": 3,
-  "stopped_sandboxes": 2,
-  "total_snapshots": 2
+  "stopped_sandboxes": 2
 }
 ```
 

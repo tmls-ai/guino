@@ -68,7 +68,7 @@ Request body:
   "memory": 536870912,
   "pid_limit": 1024,
   "ports": [
-    {"sandbox_port": 3000, "host_port": 0, "protocol": "tcp"}
+    {"sandbox_port": 3000, "host_port": 3000, "protocol": "tcp"}
   ]
 }
 ```
@@ -82,7 +82,7 @@ Request body:
 | `cpu` | int | `0` | CPU limit in NanoCPUs (1 core = 1e9) |
 | `memory` | int | `0` | Memory limit in bytes; default 0 means unlimited |
 | `pid_limit` | int | `256` | Maximum processes and threads (cgroup `pids.max`); default 0 uses `sandbox.default_pid_limit` (256). Negative values return `400`. Browser workloads (Chrome, ffmpeg) need more: one Remotion render uses about 210 threads |
-| `ports` | array | `[]` | Port mappings (set `host_port: 0` for auto-assign) |
+| `ports` | array | `[]` | Port mappings; both ports are 1 to 65535 |
 | `storage` | object | `null` | Storage configuration (see below) |
 | `host_binds` | array | `[]` | Host directories to mount: `[{"host_path", "mount_path", "read_only"}]`. Refused with `422` unless the server sets `sandbox.allow_host_binds` and the resolved path is inside a configured `sandbox.host_bind_roots` entry |
 
@@ -203,6 +203,21 @@ Response `200 OK`:
 ```
 
 Error: `404` — Sandbox not found
+
+### Start Sandbox
+
+```
+POST /api/v1/sandboxes/{id}/start
+```
+
+Starts a stopped sandbox. Programs that ran before the stop do not come back.
+
+Response `200 OK`:
+```json
+{"status": "running"}
+```
+
+Errors: `404` sandbox not found, `409` draining or archiving, `503` memory pressure
 
 ### Destroy Sandbox
 
@@ -465,6 +480,16 @@ Response `200 OK`:
 ]
 ```
 
+### Get File Info
+
+```
+GET /api/v1/sandboxes/{id}/files/stat?path=/tmp/hello.py
+```
+
+Response `200 OK`: one entry with the fields of a directory listing
+
+Error: `404` sandbox or file not found
+
 ### Create Directory
 
 ```
@@ -473,7 +498,7 @@ POST /api/v1/sandboxes/{id}/files/mkdir?path=/tmp/mydir
 
 Creates the directory and all parent directories.
 
-Response `204 No Content`
+Response `200 OK`: `{"success": true}`
 
 ### Delete File or Directory
 
@@ -483,7 +508,7 @@ DELETE /api/v1/sandboxes/{id}/files?path=/tmp/hello.py
 
 Recursively removes the file or directory.
 
-Response `204 No Content`
+Response `200 OK`: `{"success": true}`
 
 ### Upload File (Multipart)
 
@@ -501,7 +526,7 @@ Content-Type: application/octet-stream
 
 Max upload size: 100MB
 
-Response `204 No Content`
+Response `200 OK`: `{"success": true}`
 
 ### Download File
 

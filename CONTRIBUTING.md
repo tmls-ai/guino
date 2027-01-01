@@ -8,7 +8,7 @@ Help make Guino a reliable local runtime for AI agents. Local execution must rem
 
 - Go 1.25.7+
 - Docker running locally
-- [golangci-lint](https://golangci-lint.run/usage/install/)
+- [golangci-lint](https://golangci-lint.run/docs/welcome/install/)
 
 ### Building from Source
 
