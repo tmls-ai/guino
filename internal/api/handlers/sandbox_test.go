@@ -352,6 +352,7 @@ func TestSandboxHandler_Keep(t *testing.T) {
 		{"GET", "/files?path=/a", ""}, {"DELETE", "/files?path=/a", ""}, {"GET", "/files/list?path=/", ""},
 		{"GET", "/files/stat?path=/a", ""}, {"POST", "/files/mkdir?path=/a", `{"path":"/a"}`}, {"GET", "/files/download?path=/a", ""},
 	} {
+		eng.ListSandboxes()[0].SetStatus(runtime.StatusRunning) // each call finds out by itself
 		w = httptest.NewRecorder()
 		r.ServeHTTP(w, httptest.NewRequest(c[0], base+c[1], strings.NewReader(c[2])))
 		assert.Equal(t, http.StatusConflict, w.Code, c[1])
