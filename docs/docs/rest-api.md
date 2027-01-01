@@ -400,8 +400,9 @@ Response:
 
 ## Rate Limiting
 
-Token bucket per client address. Default: 10 req/s with burst of 20. Behind a reverse proxy
-on the same machine or in a private network the address is the last entry of
-`X-Forwarded-For`, else `X-Real-IP`. From any other address these headers are ignored.
+Token bucket per client address. Default: 10 req/s with burst of 20. For connections from the
+same machine the address is the last entry of `X-Forwarded-For`, else `X-Real-IP`, so a reverse
+proxy there must set or append `X-Forwarded-For`. From any other address these headers are
+ignored, and the clients of a reverse proxy on another machine or in a container share one limit.
 Proxy traffic has a separate bucket, default 200 req/s with burst of 400
 (`server.rate_limit_proxy_rps` / `rate_limit_proxy_burst`).

@@ -854,11 +854,12 @@ All errors follow a consistent format:
 
 ## Rate Limiting
 
-When rate limiting is enabled, the API enforces per-key limits. Requests exceeding the limit receive `429 Too Many Requests`.
+Requests over the limit receive `429 Too Many Requests`.
 
-Rate limit is tracked by API key (when auth is enabled) or by client IP (when auth is disabled).
-
-Default: 10 requests/second with burst of 20.
+Token bucket per client address. Default: 10 req/s with burst of 20. For connections from the
+same machine the address is the last entry of `X-Forwarded-For`, else `X-Real-IP`, so a reverse
+proxy there must set or append `X-Forwarded-For`. From any other address these headers are
+ignored, and the clients of a reverse proxy on another machine or in a container share one limit.
 
 Sandbox proxy traffic (`/sandboxes/{id}/proxy/...`) has its own bucket per client,
 `server.rate_limit_proxy_rps` / `server.rate_limit_proxy_burst` (default 200 / 400),

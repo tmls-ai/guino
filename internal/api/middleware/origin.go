@@ -6,20 +6,34 @@ import (
 )
 
 // SameOrigin refuses requests that change something when a browser sends them
-// for a page of another site. It guards a server without API keys, where such a
-// page would need nothing else. Callers that are not browsers are not affected,
-// nor is traffic to a sandbox's own app, whose page may be in a frame.
+// for a page of a site that is not allowed. It guards a server without API
+// keys, where such a page would need nothing else. Callers that are not
+// browsers are not affected, nor is traffic to a sandbox's own app, whose page
+// may be in a frame. An allowed origin may have one "*", as for CORS.
 func SameOrigin(allowedOrigins []string) func(http.Handler) http.Handler {
 	protection := http.NewCrossOriginProtection()
 	protection.AddInsecureBypassPattern("/api/v1/sandboxes/{id}/proxy/")
 	protection.SetDenyHandler(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		http.Error(w, `{"error":"origin not allowed"}`, http.StatusForbidden)
 	}))
-	for _, origin := range allowedOrigins {
-		if strings.Contains(origin, "*") {
-			return func(next http.Handler) http.Handler { return next } // any site is allowed on purpose
+	allowed := func(origin string) bool {
+		for _, o := range allowedOrigins {
+			prefix, suffix, wildcard := strings.Cut(strings.ToLower(o), "*")
+			if origin == prefix && !wildcard ||
+				wildcard && len(origin) >= len(prefix)+len(suffix) && strings.HasPrefix(origin, prefix) && strings.HasSuffix(origin, suffix) {
+				return true
+			}
 		}
-		_ = protection.AddTrustedOrigin(origin) // one that is not an origin matches no browser either
+		return false
 	}
-	return protection.Handler
+	return func(next http.Handler) http.Handler {
+		protected := protection.Handler(next)
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if origin := r.Header.Get("Origin"); origin != "" && allowed(strings.ToLower(origin)) {
+				next.ServeHTTP(w, r)
+				return
+			}
+			protected.ServeHTTP(w, r)
+		})
+	}
 }
