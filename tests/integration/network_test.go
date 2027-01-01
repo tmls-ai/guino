@@ -110,9 +110,17 @@ func TestIntegration_Network_BridgeEgressOpen(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, 0, dns.ExitCode, "bridge: DNS must resolve\n%s", dns.Stdout+dns.Stderr)
 
-	https, err := execIn(t, eng, sb.ID, "wget", "-q", "-T", "10", "-O", "/dev/null", "https://example.com")
-	require.NoError(t, err)
-	assert.Equal(t, 0, https.ExitCode, "bridge: outbound HTTPS must succeed")
+	// One answer proves the way out; a single site can be down.
+	var failed string
+	for _, url := range []string{"https://example.com", "https://github.com", "https://www.docker.com"} {
+		https, err := execIn(t, eng, sb.ID, "wget", "-q", "-T", "8", "-O", "/dev/null", url)
+		require.NoError(t, err)
+		if https.ExitCode == 0 {
+			return
+		}
+		failed += url + ": " + https.Stderr + "\n"
+	}
+	t.Errorf("bridge: outbound HTTPS must succeed\n%s", failed)
 }
 
 // --- bridge: host-published port is reachable on loopback (the headline) ----
