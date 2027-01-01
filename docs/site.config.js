@@ -103,6 +103,10 @@ export default {
         {
           "title": "Self-hosting",
           "slug": "self-hosting"
+        },
+        {
+          "title": "On a server with live services",
+          "slug": "walled-machine"
         }
       ]
     },
