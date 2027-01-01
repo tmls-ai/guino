@@ -38,11 +38,6 @@ func NewCgroupManager(cli *client.Client, logger *slog.Logger) *CgroupManager {
 	return &CgroupManager{cli: cli, logger: logger}
 }
 
-// NewCgroupManagerFromRuntime creates a CgroupManager from an existing DockerRuntime.
-func NewCgroupManagerFromRuntime(rt *DockerRuntime) *CgroupManager {
-	return &CgroupManager{cli: rt.cli, logger: rt.logger}
-}
-
 // hostOS is the operating system Guino runs on. Tests override it.
 var hostOS = goruntime.GOOS
 
@@ -151,36 +146,6 @@ func allErrs(errs []error, targets ...error) bool {
 		}
 	}
 	return true
-}
-
-// UpdateOOMScore sets the OOM score adjustment for a container's main process.
-// Only works on Linux.
-func (cm *CgroupManager) UpdateOOMScore(ctx context.Context, containerID string, score int) error {
-	if hostOS != "linux" {
-		return nil
-	}
-	if score < -1000 || score > 1000 {
-		return fmt.Errorf("invalid OOM score %d: must be in [-1000, 1000]", score)
-	}
-	if err := validateContainerID(containerID); err != nil {
-		return err
-	}
-
-	containerName := ContainerName(containerID)
-	inspect, err := cm.cli.ContainerInspect(ctx, containerName)
-	if err != nil {
-		return fmt.Errorf("inspecting container %s: %w", containerID, err)
-	}
-
-	if inspect.State == nil || inspect.State.Pid == 0 {
-		return fmt.Errorf("container %s has no running process", containerID)
-	}
-	if inspect.State.Pid <= 1 {
-		return fmt.Errorf("refusing to modify OOM score for PID %d (container %s)", inspect.State.Pid, containerID)
-	}
-
-	path := fmt.Sprintf("/proc/%d/oom_score_adj", inspect.State.Pid)
-	return writeFile(path, strconv.Itoa(score))
 }
 
 // writeFile is a helper that writes content to a file path (for cgroup/proc files).
