@@ -8,6 +8,7 @@ import (
 	"github.com/go-chi/chi/v5"
 
 	"github.com/tmls-ai/guino/internal/engine"
+	"github.com/tmls-ai/guino/internal/runtime"
 )
 
 // SnapshotHandler handles snapshot operations.
@@ -73,14 +74,15 @@ func (h *SnapshotHandler) Restore(w http.ResponseWriter, r *http.Request) {
 		if writeAdmissionError(w, err) {
 			return
 		}
+		if errors.Is(err, runtime.ErrSnapshotNotFound) {
+			writeError(w, http.StatusNotFound, "snapshot not found")
+			return
+		}
 		writeError(w, http.StatusInternalServerError, err.Error())
 		return
 	}
 
-	writeJSON(w, http.StatusCreated, map[string]string{
-		"id":     sandbox.ID,
-		"status": string(sandbox.GetStatus()),
-	})
+	writeJSON(w, http.StatusCreated, toSandboxResponse(sandbox))
 }
 
 // Delete handles DELETE /api/v1/snapshots/{snapshotId}.
@@ -88,6 +90,10 @@ func (h *SnapshotHandler) Delete(w http.ResponseWriter, r *http.Request) {
 	snapshotID := chi.URLParam(r, "snapshotId")
 
 	if err := h.engine.DeleteSnapshot(r.Context(), snapshotID); err != nil {
+		if errors.Is(err, runtime.ErrSnapshotNotFound) {
+			writeError(w, http.StatusNotFound, "snapshot not found")
+			return
+		}
 		writeError(w, http.StatusInternalServerError, err.Error())
 		return
 	}

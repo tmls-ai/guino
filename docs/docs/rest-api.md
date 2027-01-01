@@ -319,10 +319,10 @@ Per-sandbox:
   "memory_usage": 15728640,
   "memory_limit": 536870912,
   "memory_percent": 2.93,
-  "network_rx_bytes": 1024,
-  "network_tx_bytes": 512,
-  "disk_read_bytes": 4096,
-  "disk_write_bytes": 2048,
+  "network_rx": 1024,
+  "network_tx": 512,
+  "disk_read": 4096,
+  "disk_write": 2048,
   "pid_count": 3,
   "timestamp": "2026-03-03T12:00:00Z"
 }

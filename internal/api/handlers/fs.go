@@ -80,6 +80,9 @@ func (h *FileHandler) ReadFile(w http.ResponseWriter, r *http.Request) {
 	_, _ = w.Write(content)
 }
 
+// maxUploadSize is the largest file one request may write (100MB).
+const maxUploadSize = 100 * 1024 * 1024
+
 // WriteFile handles PUT /api/v1/sandboxes/{id}/files?path=/foo.
 func (h *FileHandler) WriteFile(w http.ResponseWriter, r *http.Request) {
 	id := chi.URLParam(r, "id")
@@ -93,9 +96,13 @@ func (h *FileHandler) WriteFile(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	content, err := io.ReadAll(io.LimitReader(r.Body, 100*1024*1024)) // 100MB limit
+	content, err := io.ReadAll(io.LimitReader(r.Body, maxUploadSize+1))
 	if err != nil {
 		writeError(w, http.StatusBadRequest, "failed to read request body")
+		return
+	}
+	if len(content) > maxUploadSize {
+		writeError(w, http.StatusRequestEntityTooLarge, "file exceeds 100MB limit")
 		return
 	}
 
@@ -265,7 +272,6 @@ func (h *FileHandler) Upload(w http.ResponseWriter, r *http.Request) {
 	}
 	defer func() { _ = file.Close() }()
 
-	const maxUploadSize = 100 * 1024 * 1024 // 100MB
 	content, err := io.ReadAll(io.LimitReader(file, maxUploadSize+1))
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "failed to read file")

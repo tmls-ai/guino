@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"path/filepath"
+	"regexp"
 	"strconv"
 	"strings"
 	"time"
@@ -104,12 +105,18 @@ func writeFileCmd(path string) []string {
 	return []string{"sh", "-c", `cat > "$1"`, "sh", path}
 }
 
+// listDirCmd lists path. The slash makes ls follow a link to a directory, such
+// as /bin on most images, instead of listing the link.
+// Both GNU coreutils and BusyBox support --full-time. The equivalent GNU-only
+// --time-style flag breaks file listing and S3 cleanup on Alpine.
+func listDirCmd(path string) []string {
+	return []string{"sh", "-c", `if [ -d "$1" ]; then set -- "${1%/}/"; fi; exec ls -la --full-time "$1"`, "sh", path}
+}
+
 // ListDir lists the contents of a directory in the container.
 func (r *DockerRuntime) ListDir(ctx context.Context, id string, path string) ([]runtime.FileInfo, error) {
 	out, err := r.exec(ctx, id, runtime.ExecOpts{
-		// Both GNU coreutils and BusyBox support --full-time. The equivalent
-		// GNU-only --time-style flag breaks file listing and S3 cleanup on Alpine.
-		Cmd:     []string{"ls", "-la", "--full-time", path},
+		Cmd:     listDirCmd(path),
 		Timeout: fileTimeout,
 	}, maxListOutput)
 	if err != nil {
@@ -201,31 +208,33 @@ const maxListOutput = 100 << 20
 // writes to.
 const fileTimeout = 5 * time.Minute
 
+// lsLine is one entry of ls -la --full-time: mode, links, owner, group, size (two
+// numbers for a device), time, and one space before the name, which may itself
+// hold any number of spaces.
+var lsLine = regexp.MustCompile(`^(\S+)\s+\S+\s+\S+\s+\S+\s+(?:\d+,\s*)?(\d+)\s+(\S+ \S+ \S+) (.+)$`)
+
 func parseLsOutput(output string, basePath string) []runtime.FileInfo {
-	var files []runtime.FileInfo
-	lines := strings.Split(strings.TrimSpace(output), "\n")
-	for _, line := range lines {
-		if strings.HasPrefix(line, "total") || strings.HasSuffix(line, " .") || strings.HasSuffix(line, " ..") {
+	files := []runtime.FileInfo{} // an empty directory is [] in JSON, not null
+	for line := range strings.SplitSeq(output, "\n") {
+		m := lsLine.FindStringSubmatch(line)
+		if m == nil || m[4] == "." || m[4] == ".." {
 			continue
 		}
-		fields := strings.Fields(line)
-		if len(fields) < 9 {
-			continue
+		mode, name := m[1], m[4]
+		if strings.HasPrefix(mode, "l") {
+			name, _, _ = strings.Cut(name, " -> ")
 		}
-
-		name := strings.Join(fields[8:], " ")
-		isDir := strings.HasPrefix(fields[0], "d")
-		mode := fields[0]
-
-		var size int64
-		_, _ = fmt.Sscanf(fields[4], "%d", &size)
+		size, _ := strconv.ParseInt(m[2], 10, 64)
+		// The layout also accepts the fraction that GNU prints.
+		modTime, _ := time.Parse("2006-01-02 15:04:05 -0700", m[3])
 
 		files = append(files, runtime.FileInfo{
-			Name:  name,
-			Path:  filepath.Join(basePath, name),
-			Size:  size,
-			Mode:  mode,
-			IsDir: isDir,
+			Name:    name,
+			Path:    filepath.Join(basePath, name),
+			Size:    size,
+			Mode:    mode,
+			ModTime: modTime.UTC(),
+			IsDir:   strings.HasPrefix(mode, "d"),
 		})
 	}
 	return files
