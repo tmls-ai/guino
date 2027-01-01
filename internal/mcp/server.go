@@ -2,6 +2,7 @@ package mcp
 
 import (
 	"bufio"
+	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -84,19 +85,23 @@ func NewServer(eng *engine.Engine, logger *slog.Logger) *Server {
 // Run starts the server, reading from stdin and writing to stdout.
 // It blocks until the input stream is closed or the context is cancelled.
 func (s *Server) Run(ctx context.Context) error {
-	scanner := bufio.NewScanner(s.in)
-	// Allow large messages (up to 10 MB).
-	scanner.Buffer(make([]byte, 0, 64*1024), 10*1024*1024)
-
-	for scanner.Scan() {
-		select {
-		case <-ctx.Done():
-			return ctx.Err()
-		default:
+	in := bufio.NewReaderSize(s.in, 64*1024)
+	for {
+		line, tooLong, err := readLine(in)
+		if err != nil && err != io.EOF {
+			return fmt.Errorf("reading stdin: %w", err)
 		}
-
-		line := scanner.Bytes()
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
+		if tooLong {
+			s.sendError(nil, codeInvalidRequest, "message exceeds 10 MB")
+			continue
+		}
 		if len(line) == 0 {
+			if err == io.EOF {
+				return nil
+			}
 			continue
 		}
 
@@ -108,11 +113,26 @@ func (s *Server) Run(ctx context.Context) error {
 
 		s.handleRequest(ctx, &req)
 	}
+}
 
-	if err := scanner.Err(); err != nil {
-		return fmt.Errorf("reading stdin: %w", err)
+// maxMessage is the largest message the server takes.
+const maxMessage = 10 * 1024 * 1024
+
+// readLine returns the next line without surrounding space. A line over
+// maxMessage is read to its end and dropped, so the one after it still works.
+func readLine(r *bufio.Reader) (line []byte, tooLong bool, err error) {
+	for {
+		part, err := r.ReadSlice('\n')
+		if !tooLong {
+			line = append(line, part...)
+		}
+		if len(line) > maxMessage {
+			line, tooLong = nil, true
+		}
+		if err != bufio.ErrBufferFull {
+			return bytes.TrimSpace(line), tooLong, err
+		}
 	}
-	return nil
 }
 
 func (s *Server) handleRequest(ctx context.Context, req *JSONRPCRequest) {
@@ -269,6 +289,9 @@ func (s *Server) sendResult(id json.RawMessage, result any) {
 }
 
 func (s *Server) sendError(id json.RawMessage, code int, message string) {
+	if id == nil {
+		id = json.RawMessage("null") // required when the id could not be read
+	}
 	resp := JSONRPCResponse{
 		JSONRPC: "2.0",
 		ID:      id,
