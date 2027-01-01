@@ -178,9 +178,10 @@ allowed root can change afterwards (including new symlinks inside a writable bin
 so do not give a writable bind to a sandbox whose root overlaps another sandbox's
 or holds anything you would not hand to the code running in it.
 
-With authentication disabled the API is for a trusted local machine only: it has
-no CSRF or `Host` check, so a web page in a local browser can send state-changing
-requests to it (and, through DNS rebinding, read responses). Enable `auth.enabled`
+With authentication disabled the API is for a trusted local machine only. Requests
+that change something are refused when a browser sends them for a page of a site that
+is not in `server.allowed_origins`. There is no `Host` check, so a page can still get
+through by DNS rebinding. Enable `auth.enabled`
 whenever a browser on the same machine visits untrusted sites. The sandbox proxy
 checks `Origin` on WebSocket upgrades. Proxy requests that fail authentication are
 rate limited at the control-plane rate.

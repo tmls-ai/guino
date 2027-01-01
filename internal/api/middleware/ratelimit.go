@@ -127,10 +127,7 @@ func (rl *RateLimiter) Middleware() func(http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			// Always use IP as rate limit key to prevent attackers from
 			// sending arbitrary X-API-Key values to get separate buckets.
-			host, _, err := net.SplitHostPort(r.RemoteAddr)
-			if err != nil {
-				host = r.RemoteAddr
-			}
+			host := clientIP(r)
 			if !isProxyPath(r.URL.Path) {
 				if !rl.getLimiter("ip:"+host, rl.rate, rl.burst).Allow() {
 					tooMany(w)
@@ -161,6 +158,28 @@ func (rl *RateLimiter) Middleware() func(http.Handler) http.Handler {
 			}
 		})
 	}
+}
+
+// clientIP is the address a request is charged to. The headers of a reverse
+// proxy count only when the connection comes from this machine or a private
+// network: anybody else could write a new address into each request. Of
+// X-Forwarded-For only the last entry is the proxy's own.
+func clientIP(r *http.Request) string {
+	host, _, err := net.SplitHostPort(r.RemoteAddr)
+	if err != nil {
+		host = r.RemoteAddr
+	}
+	if peer := net.ParseIP(host); peer == nil || !peer.IsLoopback() && !peer.IsPrivate() {
+		return host
+	}
+	forwarded := strings.Join(r.Header.Values("X-Forwarded-For"), ",")
+	last := forwarded[strings.LastIndex(forwarded, ",")+1:]
+	for _, h := range []string{last, r.Header.Get("X-Real-IP")} {
+		if ip := net.ParseIP(strings.TrimSpace(h)); ip != nil {
+			return ip.String()
+		}
+	}
+	return host
 }
 
 func tooMany(w http.ResponseWriter) {

@@ -47,7 +47,6 @@ func NewServer(eng *engine.Engine, rt runtime.Runtime, cfg *config.Config, logge
 
 	// Middleware stack
 	r.Use(chimiddleware.RequestID)
-	r.Use(chimiddleware.RealIP)
 	r.Use(middleware.Logger(logger))
 	r.Use(chimiddleware.Recoverer)
 	r.Use(rl.Middleware())
@@ -118,6 +117,8 @@ func RegisterRoutes(r chi.Router, eng *engine.Engine, rt runtime.Runtime, cfg *c
 		// Auth middleware (conditional)
 		if cfg.Auth.Enabled {
 			r.Use(middleware.Auth(cfg.Auth.APIKeys))
+		} else {
+			r.Use(middleware.SameOrigin(cfg.Server.AllowedOrigins))
 		}
 
 		// Sandbox CRUD
