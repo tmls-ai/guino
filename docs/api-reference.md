@@ -148,8 +148,8 @@ Response `201 Created`:
 
 Error responses:
 - `400` — Invalid request body
-- `429` — Rate limit exceeded
-- `503` — Maximum sandbox limit reached
+- `429`: Rate limit exceeded, or sandbox limit reached
+- `503`: Host under memory pressure, or less than 1 GiB free on Docker's disk
 
 ### List Sandboxes
 
@@ -239,7 +239,7 @@ With `restore_key`, the tar.zst is downloaded and copied into the container befo
 
 `GET /api/v1/sandboxes/{id}` also returns `labels`, `leased_until`, `last_leased_at` and `last_activity` (each omitted until set).
 
-Admission: create, start and snapshot restore answer `409` (`draining`), `429` (sandbox limit) or `503` (memory pressure). A caller treats all three as "pick another host". Start checks only draining and pressure.
+Admission: create, start and snapshot restore answer `409` (`draining`), `429` (sandbox limit) or `503` (memory pressure, or less than 1 GiB free on Docker's disk). A caller treats all of them as "pick another host". Start checks only draining and pressure.
 
 ### Lease Sandbox
 
@@ -810,11 +810,11 @@ All errors follow a consistent format:
 | `409` | Conflict (sandbox is not running) |
 | `413` | Payload too large (body > 1MB for JSON, > 100MB for uploads) |
 | `422` | Unprocessable (host bind refused, sandbox image not present) |
-| `429` | Too many requests (rate limit exceeded) |
+| `429` | Too many requests (rate limit exceeded, or sandbox limit reached) |
 | `500` | Internal server error |
 | `501` | Not implemented (port mutation, sessions on an image without tmux) |
 | `502` | Bad gateway (nothing answered on a proxied port) |
-| `503` | Service unavailable (sandbox limit reached) |
+| `503` | Service unavailable (memory pressure too high, or Docker's disk nearly full on create, snapshot and restore) |
 
 ## Rate Limiting
 

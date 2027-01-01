@@ -37,6 +37,16 @@ sandbox. Sandboxes restored by an earlier build do not have the settings of
 their original and do not expire. Copy out any work you need from them first,
 then destroy them; a new snapshot of one has no settings either.
 
+## Container logs and disk space
+
+New containers get a log limit of two files of 10 MB when Docker uses the
+`json-file` driver. It replaces a `max-size` in Docker's own configuration.
+Existing containers keep their logs as they are until they are replaced.
+
+Creating, snapshotting and restoring now answer `503` when less than 1 GiB is
+free on Docker's disk. See
+[Logs and Disk Space](docs/configuration.md#logs-and-disk-space).
+
 ## SDK compatibility
 
 TypeScript and Python retain `Den` and `DenError` as exact aliases of `Guino`

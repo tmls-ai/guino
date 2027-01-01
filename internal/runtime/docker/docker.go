@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"github.com/docker/docker/api/types/container"
@@ -59,6 +60,8 @@ type DockerRuntime struct {
 	resolvConf        string // host file mounted at /etc/resolv.conf; empty = Docker's
 	resolvConfData    string
 	logger            *slog.Logger
+
+	diskInfo atomic.Pointer[hostDisk] // nil until Docker has answered
 }
 
 // Option configures the DockerRuntime.
@@ -437,6 +440,12 @@ func (r *DockerRuntime) Create(ctx context.Context, id string, cfg runtime.Sandb
 	}
 	hostCfg.Runtime = r.ociRuntime
 	hostCfg.Mounts = withResolvConf(hostCfg.Mounts, r.resolvConf)
+
+	disk := r.disk(ctx)
+	if err := disk.checkFreeDisk(); err != nil {
+		return err
+	}
+	hostCfg.LogConfig = disk.logs
 
 	containerName := "den-" + id
 
