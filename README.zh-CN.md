@@ -46,7 +46,7 @@ API 与仪表板位于 `http://127.0.0.1:8080`。此示例用于可信的本地�
 - Docker 沙箱生命周期管理与自动过期清理
 - REST 执行、WebSocket 流式输出、文件读写及上传下载
 - Docker 镜像快照与恢复；tmpfs 和挂载卷内容需要单独保存
-- 持久卷、共享卷、tmpfs、S3 导入导出与 hooks，以及可选 FUSE
+- 持久卷、共享卷、tmpfs、可选的 S3 导入导出与 hooks
 - CPU、内存和 PID 限制，内存压力监测与节流
 - Go、TypeScript、Python SDK，11 个 MCP 工具和嵌入式仪表板
 

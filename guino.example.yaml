@@ -94,11 +94,11 @@ sandbox:
   default_cpu: 1000000000 # 1 core (in NanoCPUs)
   default_memory: 536870912 # 512MB
   default_pid_limit: 256
-  warm_pool_size: 0
+  warm_pool_size: 0             # No effect: there is no warm pool
   allow_volumes: true
   allow_shared_volumes: true
   allow_s3: true
-  allow_s3_fuse: false          # Requires SYS_ADMIN capability
+  allow_s3_fuse: false          # No effect: mounting a bucket is not supported
   # Host binds need auth.enabled and either a loopback server.host or
   # runtime.egress_profile "desktop" (which drops every new connection from
   # sandboxes to the host). A request may only

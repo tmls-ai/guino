@@ -131,11 +131,10 @@ Response `201 Created`:
 | `storage.tmpfs[].size` | string | Size (e.g. `256m`, `1g`) |
 | `storage.tmpfs[].options` | string | Mount options (e.g. `rw,noexec,nosuid`) |
 | `storage.s3` | object | S3 sync configuration |
-| `storage.s3.mode` | string | `hooks`, `fuse`, or `on_demand` |
+| `storage.s3.mode` | string | `hooks` or `on_demand` |
 | `storage.s3.bucket` | string | S3 bucket name |
 | `storage.s3.prefix` | string | Key prefix for sync |
 | `storage.s3.sync_path` | string | Local path for hooks mode (default `/home/sandbox`) |
-| `storage.s3.mount_path` | string | Mount path for FUSE mode |
 | `storage.s3.endpoint` | string | S3 endpoint (overrides server default) |
 | `storage.s3.access_key` | string | Access key (overrides server default) |
 | `storage.s3.secret_key` | string | Secret key (overrides server default) |
@@ -143,11 +142,12 @@ Response `201 Created`:
 **S3 sync modes:**
 
 - **`hooks`** — On sandbox create: download all objects under `prefix` to `sync_path`. On sandbox destroy: upload `sync_path` contents back to S3.
-- **`fuse`** — Mount bucket as a filesystem at `mount_path` using s3fs. Requires `allow_s3_fuse: true` in server config.
 - **`on_demand`** — No automatic sync. Use the S3 Import/Export API endpoints manually.
 
+Mode `fuse` (mounting the bucket) is not supported and answers `400`.
+
 Error responses:
-- `400` — Invalid request body
+- `400`: Invalid request body, or storage settings that are invalid, unsupported or not allowed by the server
 - `429`: Rate limit exceeded, or sandbox limit reached
 - `503`: Host under memory pressure, or less than 1 GiB free on Docker's disk
 

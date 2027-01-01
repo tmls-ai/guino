@@ -49,7 +49,7 @@ sandbox:
   allow_volumes: true
   allow_shared_volumes: true
   allow_s3: true
-  allow_s3_fuse: false
+  allow_s3_fuse: false           # INERT, mounting a bucket is not supported
   allow_host_binds: false        # needs auth + loopback or the desktop egress profile; see "Host binds" below
   host_bind_roots: []            # e.g. [{path: "/home/me/shared", read_only: true}]
   max_volumes_per_sandbox: 5

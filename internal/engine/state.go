@@ -59,7 +59,7 @@ func (e *Engine) admit(start bool, sc *runtime.StorageConfig) error {
 	}
 	// Validate storage under the lock, as before, for the shared volume check.
 	if err := e.validateStorage(sc); err != nil {
-		return fmt.Errorf("invalid storage config: %w", err)
+		return fmt.Errorf("%w: %w", ErrInvalidStorage, err)
 	}
 	e.count++
 	e.creating++

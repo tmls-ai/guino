@@ -13,7 +13,7 @@ Guino gives agents Docker sandboxes for executing code through a CLI, REST API, 
 
 ## Included runtime capabilities
 
-Sandbox lifecycle and automatic expiry; synchronous and streaming execution; file operations; Docker image snapshots; persistent/shared volumes and tmpfs; S3 hooks and import/export; optional FUSE; resource pressure monitoring; and an embedded dashboard.
+Sandbox lifecycle and automatic expiry; synchronous and streaming execution; file operations; Docker image snapshots; persistent/shared volumes and tmpfs; S3 hooks and import/export; resource pressure monitoring; and an embedded dashboard.
 
 [Core Concepts](concepts.md) explains what persists and how these features work together. [Architecture](architecture.md) retains the detailed technical design.
 

@@ -42,8 +42,8 @@ class S3SyncConfig(BaseModel):
     region: str | None = None
     access_key: str | None = None
     secret_key: str | None = None
-    mode: Literal["hooks", "fuse", "on_demand"]
-    mount_path: str | None = None  # FUSE mode
+    mode: Literal["hooks", "fuse", "on_demand"]  # the server refuses "fuse" with 400
+    mount_path: str | None = None  # only for the unsupported FUSE mode
     sync_path: str | None = None  # Hooks mode
 
 
