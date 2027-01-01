@@ -45,8 +45,8 @@ type MockRuntime struct {
 	// decides each Start.
 	Exited  map[string]bool
 	StartFn func(id string) error
-	// WriteFn, when set, runs during each WriteFile.
-	WriteFn func(id string) error
+	// FileFn, when set, runs during each file call.
+	FileFn func(id string) error
 	// StopFn, when set, decides each Stop.
 	StopFn func(id string) error
 	// InfoErr, when set, is the error of every Info.
@@ -205,39 +205,44 @@ func (m *MockRuntime) ExecStream(ctx context.Context, id string, opts runtime.Ex
 	return nil, nil
 }
 
-func (m *MockRuntime) ReadFile(_ context.Context, id string, _ string) ([]byte, error) {
-	if err := m.refuse(id); err != nil {
-		return nil, err
-	}
-	return []byte("content"), nil
-}
-
-func (m *MockRuntime) WriteFile(_ context.Context, id string, _ string, _ []byte) error {
-	if m.WriteFn != nil {
-		if err := m.WriteFn(id); err != nil {
+// file is what every file call does before it answers.
+func (m *MockRuntime) file(id string) error {
+	if m.FileFn != nil {
+		if err := m.FileFn(id); err != nil {
 			return err
 		}
 	}
 	return m.refuse(id)
 }
 
+func (m *MockRuntime) ReadFile(_ context.Context, id string, _ string) ([]byte, error) {
+	if err := m.file(id); err != nil {
+		return nil, err
+	}
+	return []byte("content"), nil
+}
+
+func (m *MockRuntime) WriteFile(_ context.Context, id string, _ string, _ []byte) error {
+	return m.file(id)
+}
+
 func (m *MockRuntime) ListDir(_ context.Context, id string, _ string) ([]runtime.FileInfo, error) {
-	return nil, m.refuse(id)
+	return nil, m.file(id)
 }
 
 func (m *MockRuntime) Stat(_ context.Context, id string, _ string) (*runtime.FileInfo, error) {
-	if err := m.refuse(id); err != nil {
+	if err := m.file(id); err != nil {
 		return nil, err
 	}
 	return &runtime.FileInfo{}, nil
 }
 
 func (m *MockRuntime) MkDir(_ context.Context, id string, _ string) error {
-	return m.refuse(id)
+	return m.file(id)
 }
 
 func (m *MockRuntime) RemoveFile(_ context.Context, id string, _ string) error {
-	return m.refuse(id)
+	return m.file(id)
 }
 
 func (m *MockRuntime) Snapshot(_ context.Context, id string, name string) (*runtime.SnapshotInfo, error) {

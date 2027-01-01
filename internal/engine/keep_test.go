@@ -85,13 +85,23 @@ func TestKeep_FileCallHolds(t *testing.T) {
 	eng, mock := newTestEngine(t)
 	sb, err := eng.CreateSandbox(context.Background(), keepConfig("shop"))
 	require.NoError(t, err)
-	mock.WriteFn = func(string) error {
+	mock.FileFn = func(string) error {
 		expire(sb)
 		reapNow(eng)
 		return nil
 	}
-	require.NoError(t, eng.WriteFile(context.Background(), sb.ID, "/a", nil))
-	assert.Equal(t, runtime.StatusRunning, sb.GetStatus())
+	ctx := context.Background()
+	for name, call := range map[string]func() error{
+		"read":   func() error { _, err := eng.ReadFile(ctx, sb.ID, "/a"); return err },
+		"write":  func() error { return eng.WriteFile(ctx, sb.ID, "/a", nil) },
+		"list":   func() error { _, err := eng.ListDir(ctx, sb.ID, "/"); return err },
+		"stat":   func() error { _, err := eng.Stat(ctx, sb.ID, "/a"); return err },
+		"mkdir":  func() error { return eng.MkDir(ctx, sb.ID, "/a") },
+		"remove": func() error { return eng.RemoveFile(ctx, sb.ID, "/a") },
+	} {
+		require.NoError(t, call(), name)
+		assert.Equal(t, runtime.StatusRunning, sb.GetStatus(), name)
+	}
 }
 
 // A command that arrives while the idle stop runs waits for it, and then runs in
@@ -184,6 +194,32 @@ func TestKeep_InvalidSettings(t *testing.T) {
 		_, err := eng.CreateSandbox(context.Background(), cfg)
 		assert.ErrorIs(t, err, ErrInvalidKeep, name)
 	}
+
+	// An archived sandbox is removed, so state is refused where a server has it.
+	cfg := stateCfg("p1/a")
+	cfg.Keep, cfg.Name = true, "a"
+	_, err := newStateEnv(t, 5).eng.CreateSandbox(context.Background(), cfg)
+	assert.ErrorIs(t, err, ErrInvalidKeep)
+}
+
+// A kept sandbox that cannot be recorded is not left behind: the next start of
+// Guino would not know it.
+func TestKeep_UnsavedIsRemoved(t *testing.T) {
+	bolt, err := store.NewBoltStore(filepath.Join(t.TempDir(), "s.db"))
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = bolt.Close() })
+	st := &failingStore{Store: bolt}
+	eng, mock := snapshotEngine(t, st, runtime.NetworkModeNone)
+
+	st.saveSandbox = errors.New("disk full")
+	_, err = eng.CreateSandbox(context.Background(), keepConfig("shop"))
+	require.ErrorIs(t, err, st.saveSandbox)
+	assert.Empty(t, eng.ListSandboxes())
+	assert.Len(t, mock.Removed, 1)
+
+	st.saveSandbox = nil
+	_, err = eng.CreateSandbox(context.Background(), keepConfig("shop"))
+	require.NoError(t, err, "its name is free again")
 }
 
 // A container removed behind Guino's back is reported, and only a destroy
