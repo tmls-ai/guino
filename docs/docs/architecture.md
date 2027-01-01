@@ -36,16 +36,15 @@
 HTTP server using chi router. Requests flow through a middleware stack:
 
 ```
-Request → RequestID → RealIP → Logger → Recoverer → RateLimit → CORS → Auth → Handler
+Request → RequestID → Logger → Recoverer → RateLimit → CORS → Auth → Handler
 ```
 
 - **RequestID** — Unique ID per request for tracing
-- **RealIP** — Client IP from proxy headers
 - **Logger** — Structured logging via `slog`
 - **Recoverer** — Catches panics, returns 500
-- **RateLimit** — Per-key token bucket (`golang.org/x/time/rate`)
+- **RateLimit** — Token bucket per client address (`golang.org/x/time/rate`)
 - **CORS** — Configurable allowed origins
-- **Auth** — API key with constant-time comparison (`crypto/subtle` + SHA-256 pre-hash)
+- **Auth** — API key with constant-time comparison (`crypto/subtle` + SHA-256 pre-hash); without API keys, requests that change something are refused when they come from a page of another site
 
 Handlers organized by domain: `sandbox.go`, `exec.go`, `fs.go`, `snapshot.go`, `port.go`, `stats.go`, `s3.go`. WebSocket streaming in `ws/exec.go`.
 
