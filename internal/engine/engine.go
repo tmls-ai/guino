@@ -523,10 +523,8 @@ func (e *Engine) StartSandbox(ctx context.Context, id string) error {
 	}
 
 	sandbox.setStatus(runtime.StatusRunning)
-	if sandbox.kept() {
-		// It may have been stopped for being idle; that time is over.
-		sandbox.Touch()
-	}
+	// Its idle time ran on while it was stopped and may be nearly over.
+	sandbox.Touch()
 	// A start asked for is a fresh run: earlier restarts no longer count.
 	sandbox.reviveMu.Lock()
 	sandbox.revives = nil
@@ -1311,6 +1309,7 @@ func (e *Engine) s3HookInit(ctx context.Context, id string, s3Cfg *runtime.S3Syn
 	if syncPath == "" {
 		syncPath = "/home/sandbox"
 	}
+	syncPath = filepath.Clean(syncPath)
 
 	// List objects under the prefix and download each
 	prefix := s3Cfg.Prefix
@@ -1322,6 +1321,11 @@ func (e *Engine) s3HookInit(ctx context.Context, id string, s3Cfg *runtime.S3Syn
 	var buf bytes.Buffer
 	var synced, skipped int
 	for _, key := range keys {
+		// Consoles mark a folder with an empty object. As a file it would take
+		// the place of the directory that the objects below it need.
+		if strings.HasSuffix(key, "/") {
+			continue
+		}
 		body, size, err := client.Download(ctx, creds.Bucket, key)
 		if err != nil {
 			e.logger.Warn("s3 hook: failed to download object", "key", key, "error", err)
@@ -1359,7 +1363,7 @@ func (e *Engine) s3HookInit(ctx context.Context, id string, s3Cfg *runtime.S3Syn
 			relPath = strings.TrimPrefix(relPath, "/")
 		}
 		destPath := filepath.Join(syncPath, filepath.Clean("/"+relPath))
-		if !strings.HasPrefix(destPath, syncPath+"/") && destPath != syncPath {
+		if !strings.HasPrefix(destPath, strings.TrimSuffix(syncPath, "/")+"/") && destPath != syncPath {
 			e.logger.Warn("s3 hook: path traversal detected, skipping", "key", key, "dest", destPath)
 			skipped++
 			continue
@@ -1396,6 +1400,8 @@ func (e *Engine) s3HookCleanup(_ context.Context, id string, s3Cfg *runtime.S3Sy
 	if syncPath == "" {
 		syncPath = "/home/sandbox"
 	}
+
+	syncPath = filepath.Clean(syncPath)
 
 	prefix := s3Cfg.Prefix
 

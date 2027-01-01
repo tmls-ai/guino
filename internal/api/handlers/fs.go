@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"path/filepath"
 	"regexp"
+	"time"
 
 	"github.com/go-chi/chi/v5"
 
@@ -43,6 +44,7 @@ func safeFilename(name string) string {
 
 // ReadFile handles GET /api/v1/sandboxes/{id}/files?path=/foo.
 func (h *FileHandler) ReadFile(w http.ResponseWriter, r *http.Request) {
+	allowSlowTransfer(w)
 	id := chi.URLParam(r, "id")
 	path := r.URL.Query().Get("path")
 	if path == "" {
@@ -83,8 +85,19 @@ func (h *FileHandler) ReadFile(w http.ResponseWriter, r *http.Request) {
 // maxUploadSize is the largest file one request may write (100MB).
 const maxUploadSize = 100 * 1024 * 1024
 
+// transferTimeout is how long one file may take to arrive or leave. The
+// server's own timeouts are for small calls and would cut 100 MB on a slow line.
+const transferTimeout = 15 * time.Minute
+
+func allowSlowTransfer(w http.ResponseWriter) {
+	rc, end := http.NewResponseController(w), time.Now().Add(transferTimeout)
+	_ = rc.SetReadDeadline(end)
+	_ = rc.SetWriteDeadline(end)
+}
+
 // WriteFile handles PUT /api/v1/sandboxes/{id}/files?path=/foo.
 func (h *FileHandler) WriteFile(w http.ResponseWriter, r *http.Request) {
+	allowSlowTransfer(w)
 	id := chi.URLParam(r, "id")
 	path := r.URL.Query().Get("path")
 	if path == "" {
@@ -246,11 +259,18 @@ func (h *FileHandler) RemoveFile(w http.ResponseWriter, r *http.Request) {
 
 // Upload handles POST /api/v1/sandboxes/{id}/files/upload (multipart).
 func (h *FileHandler) Upload(w http.ResponseWriter, r *http.Request) {
+	allowSlowTransfer(w)
 	id := chi.URLParam(r, "id")
 
-	// #nosec G120 -- bounded to 100MB by the 100<<20 limit argument; G120's
-	// "unbounded" heuristic does not recognize the in-call cap.
-	if err := r.ParseMultipartForm(100 << 20); err != nil { // 100MB
+	// ParseMultipartForm limits only what it keeps in memory and writes the rest
+	// to disk, so the body needs a limit of its own: a file and its form fields.
+	r.Body = http.MaxBytesReader(w, r.Body, 101<<20)
+	if err := r.ParseMultipartForm(100 << 20); err != nil { // #nosec G120 -- the body is limited above
+		var tooLarge *http.MaxBytesError
+		if errors.As(err, &tooLarge) {
+			writeError(w, http.StatusRequestEntityTooLarge, "file exceeds 100MB limit")
+			return
+		}
 		writeError(w, http.StatusBadRequest, "failed to parse multipart form")
 		return
 	}
@@ -300,6 +320,7 @@ func (h *FileHandler) Upload(w http.ResponseWriter, r *http.Request) {
 
 // Download handles GET /api/v1/sandboxes/{id}/files/download?path=/foo.
 func (h *FileHandler) Download(w http.ResponseWriter, r *http.Request) {
+	allowSlowTransfer(w)
 	id := chi.URLParam(r, "id")
 	path := r.URL.Query().Get("path")
 	if path == "" {

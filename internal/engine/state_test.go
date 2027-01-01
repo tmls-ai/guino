@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"log/slog"
 	"net/http"
@@ -56,6 +57,14 @@ func (f *fakeS3) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		f.objects[key] = body
 		w.WriteHeader(http.StatusOK)
 	case http.MethodGet:
+		if r.URL.Query().Has("list-type") {
+			_, _ = io.WriteString(w, "<ListBucketResult>")
+			for k := range f.objects {
+				_, _ = fmt.Fprintf(w, "<Contents><Key>%s</Key></Contents>", strings.TrimPrefix(k, "machines/"))
+			}
+			_, _ = io.WriteString(w, "</ListBucketResult>")
+			return
+		}
 		body, ok := f.objects[key]
 		if !ok {
 			w.WriteHeader(http.StatusNotFound)
@@ -616,5 +625,22 @@ func TestStuckIsPersistedAndReported(t *testing.T) {
 	}
 	if !sb.Summary().Stuck {
 		t.Fatal("stuck not reported in the stats summary")
+	}
+}
+
+// Files arrive whatever slash the sync path ends in, and the empty object a
+// console makes for a folder does not become a file in its place.
+func TestS3HookInit(t *testing.T) {
+	env := newStateEnv(t, 5)
+	env.s3.objects["machines/p/data/"] = nil
+	env.s3.objects["machines/p/data/a"] = []byte("a")
+	sb, err := env.eng.CreateSandbox(context.Background(), runtime.SandboxConfig{})
+	require.NoError(t, err)
+	for _, syncPath := range []string{"", "/home/sandbox", "/home/sandbox/", "/"} {
+		written := 0
+		env.mock.FileFn = func(string) error { written++; return nil }
+		require.NoError(t, env.eng.s3HookInit(context.Background(), sb.ID,
+			&runtime.S3SyncConfig{Bucket: "machines", Prefix: "p/", SyncPath: syncPath}))
+		assert.Equal(t, 1, written, "sync path %q", syncPath)
 	}
 }

@@ -2,6 +2,7 @@ package ws
 
 import (
 	"context"
+	"io"
 	"log/slog"
 	"net/http/httptest"
 	"path/filepath"
@@ -38,14 +39,13 @@ func (s *silentStream) Close() error {
 	return nil
 }
 
-// A client that disconnects from a silent command must end the stream: an open
-// stream holds the sandbox, which would otherwise never expire.
-func TestDisconnectClosesASilentStream(t *testing.T) {
+// dialExec connects to the exec route of a sandbox whose command is stream.
+func dialExec(t *testing.T, stream runtime.ExecStream) *websocket.Conn {
+	t.Helper()
 	st, err := store.NewBoltStore(filepath.Join(t.TempDir(), "test.db"))
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = st.Close() })
 
-	stream := &silentStream{closed: make(chan struct{})}
 	mock := enginetest.NewMockRuntime()
 	mock.ExecStreamFn = func(context.Context, string, runtime.ExecOpts) (runtime.ExecStream, error) {
 		return stream, nil
@@ -63,6 +63,15 @@ func TestDisconnectClosesASilentStream(t *testing.T) {
 
 	conn, _, err := websocket.DefaultDialer.Dial("ws"+strings.TrimPrefix(srv.URL, "http")+"/sandboxes/"+sb.ID+"/exec/stream", nil)
 	require.NoError(t, err)
+	t.Cleanup(func() { _ = conn.Close() })
+	return conn
+}
+
+// A client that disconnects from a silent command must end the stream: an open
+// stream holds the sandbox, which would otherwise never expire.
+func TestDisconnectClosesASilentStream(t *testing.T) {
+	stream := &silentStream{closed: make(chan struct{})}
+	conn := dialExec(t, stream)
 	require.NoError(t, conn.WriteJSON(wsExecRequest{Cmd: []string{"sleep", "infinity"}}))
 	time.Sleep(50 * time.Millisecond)
 	require.NoError(t, conn.Close())
@@ -72,4 +81,20 @@ func TestDisconnectClosesASilentStream(t *testing.T) {
 	case <-time.After(3 * time.Second):
 		t.Fatal("the stream outlived its client; the sandbox would be held forever")
 	}
+}
+
+// endedStream is a command that has printed nothing and is over.
+type endedStream struct{}
+
+func (endedStream) Recv() (runtime.ExecStreamMessage, error) {
+	return runtime.ExecStreamMessage{}, io.EOF
+}
+func (endedStream) Close() error { return nil }
+
+// The end of a command is a normal close, not a lost connection.
+func TestFinishedCommandClosesNormally(t *testing.T) {
+	conn := dialExec(t, endedStream{})
+	require.NoError(t, conn.WriteJSON(wsExecRequest{Cmd: []string{"true"}}))
+	_, _, err := conn.ReadMessage()
+	require.True(t, websocket.IsCloseError(err, websocket.CloseNormalClosure), "%v", err)
 }

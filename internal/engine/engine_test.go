@@ -384,3 +384,17 @@ func TestEngine_ReviveRefusedWhileDraining(t *testing.T) {
 	assert.False(t, mock.Started[sb.ID])
 	assert.Equal(t, runtime.StatusStopped, sb.GetStatus())
 }
+
+// A start gives the full idle time again, also to a sandbox that is not kept.
+func TestEngine_StartRenewsTheIdleTime(t *testing.T) {
+	eng, _ := newTestEngine(t)
+	ctx := context.Background()
+	sb, err := eng.CreateSandbox(ctx, runtime.SandboxConfig{Timeout: time.Hour})
+	require.NoError(t, err)
+	require.NoError(t, eng.StopSandbox(ctx, sb.ID))
+	sb.mu.Lock()
+	sb.ExpiresAt = time.Now().Add(time.Second)
+	sb.mu.Unlock()
+	require.NoError(t, eng.StartSandbox(ctx, sb.ID))
+	assert.Greater(t, time.Until(sb.Expiry()), 50*time.Minute)
+}

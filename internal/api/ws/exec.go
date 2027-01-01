@@ -65,7 +65,12 @@ func (h *ExecHandler) Handle(w http.ResponseWriter, r *http.Request) {
 		h.logger.Error("websocket upgrade failed", "error", err)
 		return
 	}
-	defer func() { _ = conn.Close() }()
+	defer func() {
+		// Without a close frame clients report a finished command as a lost connection.
+		_ = conn.WriteControl(websocket.CloseMessage,
+			websocket.FormatCloseMessage(websocket.CloseNormalClosure, ""), time.Now().Add(time.Second))
+		_ = conn.Close()
+	}()
 
 	// Read the exec request from first message
 	var req wsExecRequest

@@ -144,10 +144,12 @@ func (h *ProxyHandler) Proxy(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	// A preview can stream (SSE, a long download) for longer than the server's
-	// WriteTimeout, which exists for control-plane calls. Lift it for this
-	// response only; the route is authenticated like every other.
-	_ = http.NewResponseController(w).SetWriteDeadline(time.Time{})
+	// A preview can stream (SSE, a long download) or take an upload for longer
+	// than the server's timeouts, which exist for control-plane calls. Lift them
+	// for this request only; the route is authenticated like every other.
+	rc := http.NewResponseController(w)
+	_ = rc.SetWriteDeadline(time.Time{})
+	_ = rc.SetReadDeadline(time.Time{})
 
 	rp := &httputil.ReverseProxy{
 		Rewrite: func(pr *httputil.ProxyRequest) {
