@@ -14,6 +14,8 @@ unset kwarg.
 
 from __future__ import annotations
 
+import json
+
 import httpx
 import pytest
 import respx
@@ -158,3 +160,11 @@ async def test_async_probe_cached_across_creates():
         await mgr.acreate(network_mode="none")
     assert ver.call_count == 1
     assert crt.call_count == 3
+
+
+@respx.mock
+def test_create_sends_fields_the_sdk_does_not_know():
+    """Dropped in silence, ``keep`` would cost the files of an idle sandbox."""
+    _, crt = _routes(respx.mock, [])
+    _manager().create(image="x", keep=True, name="shop")
+    assert json.loads(crt.calls.last.request.content) == {"image": "x", "keep": True, "name": "shop"}

@@ -5,7 +5,7 @@ from __future__ import annotations
 from datetime import datetime
 from typing import Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 
 
 class PortMapping(BaseModel):
@@ -56,7 +56,13 @@ class StorageConfig(BaseModel):
 
 
 class SandboxConfig(BaseModel):
-    """Configuration for creating a new sandbox."""
+    """Configuration for creating a new sandbox.
+
+    Fields of the REST API without an attribute here, such as ``keep``, ``name``
+    and ``pid_limit``, are sent to the server as they are given.
+    """
+
+    model_config = ConfigDict(extra="allow")
 
     image: str = ""
     env: dict[str, str] | None = None
