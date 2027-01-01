@@ -14,7 +14,11 @@ One Guino process must own a database and its Docker resources. Do not run multi
 
 Preserve the store file, Docker volumes and snapshot images when upgrading. `den.db`, `den-net`, `den.*` labels, and existing snapshot/volume prefixes are persisted runtime identifiers. Stop the runtime before making a consistent file backup; use Docker-aware backups for volume data and image snapshots. A database copy alone does not back up container data.
 
-Graceful API server shutdown destroys running sandboxes, except those with a `state` target, which keep running and are restored by the next start. Tmpfs data is temporary. Abrupt shutdown may leave resources for startup reconciliation; the expiry loop needs a running engine. Keep important artifacts in backed-up volumes or export them explicitly.
+Graceful API server shutdown destroys running sandboxes, except [kept sandboxes](../api-reference.md#kept-sandboxes) and those with a `state` target, which keep running and are restored by the next start. Tmpfs data is temporary. Abrupt shutdown may leave resources for startup reconciliation; the expiry loop needs a running engine. Keep important artifacts in backed-up volumes or export them explicitly.
+
+## On a server with live services
+
+Sandboxes share the kernel, disk and network of their host. If that host also runs services that matter, put Guino into a [virtual machine of its own](walled-machine.md), which one script makes.
 
 ## Docker topology
 

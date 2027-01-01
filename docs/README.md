@@ -30,6 +30,7 @@
 - [Resource management](docs/resources.md)
 - [Security](../SECURITY.md)
 - [Self-hosting](docs/self-hosting.md)
+- [Guino on a server with live services](docs/walled-machine.md)
 
 ## Reference
 
