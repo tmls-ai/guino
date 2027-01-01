@@ -294,7 +294,9 @@ type Runtime interface {
 
 	// Snapshots
 	Snapshot(ctx context.Context, id string, name string) (*SnapshotInfo, error)
-	Restore(ctx context.Context, snapshotID string) (string, error)
+	// SnapshotImage returns the image reference of a snapshot, to create a
+	// sandbox from. It fails when the snapshot does not exist.
+	SnapshotImage(ctx context.Context, snapshotID string) (string, error)
 	ListSnapshots(ctx context.Context, sandboxID string) ([]SnapshotInfo, error)
 	RemoveSnapshot(ctx context.Context, snapshotID string) error
 

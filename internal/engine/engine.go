@@ -799,7 +799,8 @@ func (e *Engine) RemoveFile(ctx context.Context, id string, path string) error {
 
 // Snapshot creates a snapshot of a sandbox.
 func (e *Engine) Snapshot(ctx context.Context, id string, name string) (*runtime.SnapshotInfo, error) {
-	if _, err := e.GetSandbox(id); err != nil {
+	sb, err := e.GetSandbox(id)
+	if err != nil {
 		return nil, err
 	}
 	snap, err := e.runtime.Snapshot(ctx, id, name)
@@ -813,56 +814,64 @@ func (e *Engine) Snapshot(ctx context.Context, id string, name string) (*runtime
 		Name:      snap.Name,
 		ImageID:   snap.ImageID,
 		CreatedAt: snap.CreatedAt,
+		Config:    sb.snapshotSettings(),
 	}); err != nil {
-		e.logger.Warn("failed to save snapshot to store", "id", snap.ID, "error", err)
+		// Without its record a snapshot would come back with other settings.
+		rmCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), discardTimeout)
+		defer cancel()
+		if rmErr := e.runtime.RemoveSnapshot(rmCtx, snap.ID); rmErr != nil {
+			e.logger.Warn("failed to remove an unrecorded snapshot", "id", snap.ID, "error", rmErr)
+		}
+		return nil, fmt.Errorf("saving snapshot: %w", err)
 	}
 	return snap, nil
 }
 
-// RestoreSnapshot restores a sandbox from a snapshot.
+// RestoreSnapshot creates a sandbox from a snapshot, with the settings of the
+// sandbox the snapshot was taken of. It goes through CreateSandbox, so policy,
+// server defaults and expiry apply as to any other create.
 func (e *Engine) RestoreSnapshot(ctx context.Context, snapshotID string) (*Sandbox, error) {
-	if err := e.admit(false, nil); err != nil {
+	image, err := e.runtime.SnapshotImage(ctx, snapshotID)
+	if err != nil {
 		return nil, err
 	}
-	defer e.doneCreating()
-
-	snapRecord, err := e.store.GetSnapshot(snapshotID)
+	cfg, err := e.snapshotConfig(snapshotID)
 	if err != nil {
-		// Try runtime directly
-		newID, restoreErr := e.runtime.Restore(ctx, snapshotID)
-		if restoreErr != nil {
-			e.decrementCount()
-			return nil, restoreErr
-		}
-		sandbox := &Sandbox{
-			ID:        newID,
-			status:    runtime.StatusRunning,
-			CreatedAt: time.Now().UTC(),
-		}
-		e.sandboxes.Store(newID, sandbox)
-		return sandbox, nil
-	}
-
-	newID, err := e.runtime.Restore(ctx, snapshotID)
-	if err != nil {
-		e.decrementCount()
 		return nil, err
 	}
-
-	sandbox := &Sandbox{
-		ID:        newID,
-		Image:     snapRecord.ImageID,
-		status:    runtime.StatusRunning,
-		CreatedAt: time.Now().UTC(),
+	cfg.Image = image
+	sandbox, err := e.CreateSandbox(ctx, cfg)
+	if err != nil {
+		return nil, err
 	}
-
-	e.sandboxes.Store(newID, sandbox)
-	if err := e.saveSandbox(sandbox); err != nil {
-		e.logger.Warn("failed to save restored sandbox to store", "id", newID, "error", err)
-	}
-
-	e.logger.Info("sandbox restored from snapshot", "id", newID, "snapshot", snapshotID)
+	e.logger.Info("sandbox restored from snapshot", "id", sandbox.ID, "snapshot", snapshotID)
 	return sandbox, nil
+}
+
+// snapshotConfig returns the settings a restored sandbox is created with. A
+// snapshot without stored settings (an older version's) gets the server
+// defaults and no network; settings that cannot be read fail the restore.
+func (e *Engine) snapshotConfig(snapshotID string) (runtime.SandboxConfig, error) {
+	var cfg runtime.SandboxConfig
+	rec, err := e.store.GetSnapshot(snapshotID)
+	if err == nil && len(rec.Config) > 0 {
+		err = json.Unmarshal(rec.Config, &cfg)
+	}
+	if err != nil && !errors.Is(err, store.ErrNotFound) {
+		return runtime.SandboxConfig{}, fmt.Errorf("reading settings of snapshot %s: %w", snapshotID, err)
+	}
+	// A create may only ask for none or the server's default mode. Follow the
+	// default unless it is more open than what the original had.
+	switch stored, def := cfg.NetworkMode, e.netPolicy.EffectiveDefault(); {
+	case stored == runtime.NetworkModeBridge, stored == runtime.NetworkModeInternal && def != runtime.NetworkModeBridge:
+		cfg.NetworkMode = ""
+	default:
+		if stored != runtime.NetworkModeNone {
+			e.logger.Warn("restoring snapshot without network", "snapshot", snapshotID, "stored_mode", string(stored), "server_mode", string(def))
+		}
+		cfg.NetworkMode = runtime.NetworkModeNone
+	}
+	return cfg, nil
 }
 
 // ListSnapshots returns all snapshots for a sandbox.

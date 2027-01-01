@@ -580,7 +580,7 @@ type snapshotRestoreArgs struct {
 func toolSnapshotRestore(s *Server) ToolDef {
 	return ToolDef{
 		Name:        "snapshot_restore",
-		Description: "Restore a sandbox from a previously created snapshot.",
+		Description: "Create a new sandbox from a snapshot, with the limits and timeout of the original and never a more open network.",
 		InputSchema: map[string]any{
 			"type": "object",
 			"properties": map[string]any{

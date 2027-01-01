@@ -50,8 +50,8 @@ func (r *DockerRuntime) Snapshot(ctx context.Context, id string, name string) (*
 	}, nil
 }
 
-// Restore creates a new sandbox from a snapshot image.
-func (r *DockerRuntime) Restore(ctx context.Context, snapshotID string) (string, error) {
+// SnapshotImage returns the image reference a snapshot was committed to.
+func (r *DockerRuntime) SnapshotImage(ctx context.Context, snapshotID string) (string, error) {
 	images, err := r.cli.ImageList(ctx, image.ListOptions{
 		Filters: filters.NewArgs(filters.Arg("label", labelSnapshotID+"="+snapshotID)),
 	})
@@ -61,23 +61,7 @@ func (r *DockerRuntime) Restore(ctx context.Context, snapshotID string) (string,
 	if len(images) == 0 {
 		return "", fmt.Errorf("snapshot not found: %s", snapshotID)
 	}
-
-	imageRef := "den/snapshot:" + snapshotID
-
-	newID := xid.New().String()
-	err = r.Create(ctx, newID, runtime.SandboxConfig{
-		Image: imageRef,
-	})
-	if err != nil {
-		return "", fmt.Errorf("creating container from snapshot: %w", err)
-	}
-
-	if err := r.Start(ctx, newID); err != nil {
-		_ = r.Remove(ctx, newID)
-		return "", fmt.Errorf("starting restored container: %w", err)
-	}
-
-	return newID, nil
+	return "den/snapshot:" + snapshotID, nil
 }
 
 // ListSnapshots returns all snapshots, optionally filtered by sandbox ID.

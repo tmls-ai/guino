@@ -241,6 +241,8 @@ Response: `{"success": true, "bytes_uploaded": 2048, "s3_key": "results/output.c
 
 Files in tmpfs (`/tmp`, `/home/sandbox`) are **not preserved** in snapshots. Write to non-tmpfs paths to persist across snapshots.
 
+A restored sandbox keeps the limits, timeout, tmpfs mounts and `writable_rootfs` of the original and never gets a more open network, but it does not keep its labels, ports, volumes, host binds, S3 settings or `state` target. Environment variables set at creation are part of the snapshot image. See the [API reference](../api-reference.md#restore-snapshot).
+
 ```
 POST   /api/v1/sandboxes/{id}/snapshots              → Create snapshot
 GET    /api/v1/sandboxes/{id}/snapshots               → List snapshots
