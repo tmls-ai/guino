@@ -258,6 +258,17 @@ Controls host memory pressure monitoring and dynamic container throttling.
 - On Linux, throttling uses direct cgroup v2 `memory.high` writes (sub-ms). On macOS/Docker Desktop, and on Linux without a writable cgroup v2 `memory.high`, throttling is skipped and Guino logs one warning. See [Resource Management](resources.md#pressure-throttling)
 - When `enable_auto_throttle` is false, pressure is still monitored and reported via `GET /api/v1/resources`, but no limits are applied
 
+## Logs and Disk Space
+
+Guino limits two things on the disk of its host. Neither is a setting.
+
+- **Container logs.** When Docker uses its `json-file` log driver, each new container keeps at most two log files of 10 MB. This replaces a `max-size` or `max-file` of Docker's own configuration, whether larger or smaller. Other log drivers are left as they are. Guino asks Docker once, so restart Guino after a change of the log driver. With Podman set `log_size_max` in `containers.conf`.
+- **Free space.** With less than 1 GiB free on the disk of Docker's data folder, a new sandbox, a snapshot and a restore are refused with `503`. Nothing else is refused for this reason, so files can be downloaded and sandboxes removed. Archiving state first writes a file to the temporary folder, which needs room of its own.
+
+The free space is checked before the work and reserves nothing: several sandboxes created at once, or a large saved state, can still pass the limit. It is checked only when Guino reaches Docker through a local socket and Docker reports the host name of this machine; otherwise Guino logs one warning. The check is off for Docker Desktop and a Guino that runs in a container with a host name of its own.
+
+This is not a disk limit for a sandbox. A sandbox can still fill the disk through volumes, host binds and, with `writable_rootfs`, its own file system. Volumes and snapshots stay after their sandbox is gone. To keep a full disk away from the rest of the host, give Docker a disk of its own. With Docker's containerd image store, images and the file systems of containers are in containerd's folder, usually `/var/lib/containerd`: move both.
+
 ## Validation
 
 Server startup validates:

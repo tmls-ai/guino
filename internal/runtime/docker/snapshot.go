@@ -22,6 +22,10 @@ const (
 
 // Snapshot commits the current container state as a new Docker image.
 func (r *DockerRuntime) Snapshot(ctx context.Context, id string, name string) (*runtime.SnapshotInfo, error) {
+	if err := r.disk(ctx).checkFreeDisk(); err != nil {
+		return nil, err
+	}
+
 	containerName := r.containerName(id)
 	snapshotID := "snap-" + xid.New().String()
 

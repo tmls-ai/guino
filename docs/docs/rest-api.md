@@ -388,9 +388,9 @@ Response:
 | `409` | Sandbox not running |
 | `413` | Payload too large (1MB JSON, 100MB upload) |
 | `422` | Host bind refused, or sandbox image not present |
-| `429` | Rate limit exceeded |
+| `429` | Rate limit exceeded, or sandbox limit reached |
 | `500` | Internal error |
-| `503` | Sandbox limit reached or memory pressure too high (Critical/Emergency) |
+| `503` | Memory pressure too high (Critical/Emergency), or Docker's disk nearly full |
 
 ## Rate Limiting
 

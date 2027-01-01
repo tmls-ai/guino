@@ -26,6 +26,10 @@ var ErrFileNotFound = errors.New("file not found")
 // Nothing ran, so the caller may start the container and try again.
 var ErrContainerNotRunning = errors.New("sandbox container is not running")
 
+// ErrDiskFull refuses a new container or snapshot because the disk that holds
+// them is nearly full.
+var ErrDiskFull = errors.New("the disk of Docker on this host is nearly full, free some space first")
+
 // ErrMemoryThrottleUnsupported reports that the runtime cannot set a soft
 // memory limit (cgroup v2 memory.high) on this host. Pressure throttling then
 // does nothing: the only other knob is the hard limit, and a hard limit lowered

@@ -78,8 +78,8 @@ func Version(w http.ResponseWriter, _ *http.Request) {
 }
 
 // writeAdmissionError answers a refused admission: 409 draining, 429 at the
-// sandbox limit, 503 under memory pressure. A caller treats all three as
-// "pick another host". Reports whether it wrote a response.
+// sandbox limit, 503 under memory pressure or when the disk is nearly full. A
+// caller treats all of them as "pick another host". Reports whether it wrote a response.
 func writeAdmissionError(w http.ResponseWriter, err error) bool {
 	switch {
 	case errors.Is(err, engine.ErrDraining):
@@ -88,6 +88,8 @@ func writeAdmissionError(w http.ResponseWriter, err error) bool {
 		writeError(w, http.StatusTooManyRequests, "maximum sandbox limit reached")
 	case errors.Is(err, engine.ErrPressureTooHigh):
 		writeError(w, http.StatusServiceUnavailable, "host under critical memory pressure")
+	case errors.Is(err, runtime.ErrDiskFull):
+		writeError(w, http.StatusServiceUnavailable, err.Error())
 	default:
 		return false
 	}

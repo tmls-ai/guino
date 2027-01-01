@@ -7,6 +7,7 @@ Guino is for local development and self-hosted deployments with a trusted operat
 - All Linux capabilities are dropped, then `NET_BIND_SERVICE`, `CHOWN`, `SETUID`, `SETGID`, `DAC_OVERRIDE` and `FOWNER` are added back.
 - Root filesystems are read-only by default; writable tmpfs, volumes and explicit writable-root options change that surface.
 - `no-new-privileges` and a default PID limit of 256 are applied.
+- Container logs are limited and a nearly full disk refuses new sandboxes, but there is no disk limit per sandbox. See [Logs and Disk Space](configuration.md#logs-and-disk-space).
 - CPU and memory hard limits default to zero (unlimited); set explicit limits for your workload.
 - File operations validate paths. The S3 client rejects internal targets by default and pins endpoint addresses against DNS rebinding.
 
