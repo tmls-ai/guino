@@ -35,6 +35,8 @@ runtime:
   allow_unsafe_bind: false       # dangerous last-resort; disables bind guard
   platform_override: ""          # "" or "linux-native-docker-co-resident"
   egress_profile: "open"         # open | desktop (see "Egress profile" below)
+  oci_runtime: ""                # e.g. "runsc" (gVisor); needs egress_profile "desktop"
+  sandbox_dns: []                # IPv4 DNS servers for every sandbox; empty keeps Docker's
 
 sandbox:
   default_image: "ubuntu:22.04"
@@ -43,7 +45,7 @@ sandbox:
   default_cpu: 1000000000        # NanoCPUs (1e9 = 1 core)
   default_memory: 536870912      # bytes (512MB)
   default_pid_limit: 256
-  warm_pool_size: 0
+  warm_pool_size: 0              # INERT, no warm pool exists yet
   allow_volumes: true
   allow_shared_volumes: true
   allow_s3: true
@@ -60,6 +62,10 @@ sandbox:
       size: "64m"
     - path: "/var/tmp"
       size: "128m"
+  state:                         # where sandbox state archives go; see the API reference
+    bucket: ""                   # empty refuses `state` requests; needs egress_profile "desktop"
+    key_prefix: ""
+    max_bytes: 2147483648        # 2 GiB for one archive
 
 s3:
   endpoint: ""
@@ -150,7 +156,8 @@ the managed network's bridge interface, that:
 - drop sandbox traffic to `10/8`, `172.16/12`, `192.168/16`, `100.64/10`,
   `169.254/16` (cloud metadata included), `127/8`, `0/8`, `224/4` and `240/4`;
 - still allow DNS (udp and tcp 53) to the VM's default gateway, which the
-  hypervisor hands out as the resolver;
+  hypervisor hands out as the resolver, or only to `runtime.sandbox_dns` when it
+  is set;
 - drop sandbox traffic to Guino's own `server.port` on any local address, so a
   sandbox cannot reach the control plane through the bridge gateway.
 

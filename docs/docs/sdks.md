@@ -42,6 +42,7 @@ fmt.Println(result.Stdout)
 // File operations
 c.WriteFile(ctx, sb.ID, "/tmp/test.py", []byte(`print("world")`))
 content, _ := c.ReadFile(ctx, sb.ID, "/tmp/test.py")
+fmt.Println(string(content))
 
 // Snapshots
 snap, _ := c.CreateSnapshot(ctx, sb.ID, "checkpoint")
@@ -148,9 +149,9 @@ servers that predate it return no tokens, and the probe is skipped entirely
 when `network_mode` is not used, so older servers keep working for everything
 else.
 
-The `ports` field on a returned sandbox is **present iff non-empty**: it is
-populated only in `network_mode=bridge` (Docker-native publishing to
-`127.0.0.1`), and is absent/empty in `internal` (the default) and `none`,
-where publishing is inert. Port mappings are fixed at creation; there is no
+The `ports` field on a returned sandbox is **present iff non-empty** and lists
+the mappings you asked for. They are published only in `bridge` mode (by Docker,
+to `127.0.0.1`); in `internal` (the default) they are listed but do nothing, and
+in `none` a request with ports is refused. Port mappings are fixed at creation; there is no
 runtime add/remove (`POST`/`DELETE /ports` → `501`). Protocol is always
 `tcp` — udp is not supported.

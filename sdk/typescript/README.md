@@ -56,7 +56,7 @@ const client = new Guino({ url: "http://localhost:8080" });
 const sandbox = await client.sandbox.create({
   image: "ubuntu:22.04",
   storage: {
-    volumes: [{ name: "my-data", mountPath: "/data" }],
+    volumes: [{ name: "my-data", mount_path: "/data" }],
   },
 });
 ```

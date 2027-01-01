@@ -65,11 +65,11 @@ Content-Type: application/json
   "image": "ubuntu:22.04",
   "env": {"MY_VAR": "value"},
   "workdir": "/home/sandbox",
-  "timeout": "30m",
+  "timeout": 1800,
   "cpu": 1000000000,
   "memory": 536870912,
   "ports": [
-    {"sandbox_port": 3000, "host_port": 0, "protocol": "tcp"}
+    {"sandbox_port": 3000, "host_port": 3000, "protocol": "tcp"}
   ]
 }
 ```
@@ -82,7 +82,7 @@ Content-Type: application/json
 | `timeout` | int | `1800` | 自动过期时间（秒，默认 30 分钟） |
 | `cpu` | int | `0` | CPU 限制，NanoCPU（1核 = 1e9） |
 | `memory` | int | `0` | 内存限制，字节（默认 0，无上限） |
-| `ports` | array | `[]` | 端口映射（`host_port: 0` 自动分配） |
+| `ports` | array | `[]` | 端口映射（两个端口均为 1 到 65535） |
 
 响应 `201 Created`：
 ```json
@@ -288,7 +288,7 @@ GET /api/v1/sandboxes/{id}/files/list?path=/tmp
 POST /api/v1/sandboxes/{id}/files/mkdir?path=/tmp/mydir
 ```
 
-响应 `204 No Content`
+响应 `200 OK`: `{"success": true}`
 
 ### 删除文件或目录
 
@@ -296,7 +296,7 @@ POST /api/v1/sandboxes/{id}/files/mkdir?path=/tmp/mydir
 DELETE /api/v1/sandboxes/{id}/files?path=/tmp/hello.py
 ```
 
-响应 `204 No Content`
+响应 `200 OK`: `{"success": true}`
 
 ### 上传文件（Multipart）
 
@@ -307,7 +307,7 @@ Content-Type: multipart/form-data
 
 最大上传大小：100MB
 
-响应 `204 No Content`
+响应 `200 OK`: `{"success": true}`
 
 ### 下载文件
 
@@ -418,8 +418,7 @@ GET /api/v1/stats
 {
   "total_sandboxes": 5,
   "running_sandboxes": 3,
-  "stopped_sandboxes": 2,
-  "total_snapshots": 2
+  "stopped_sandboxes": 2
 }
 ```
 
