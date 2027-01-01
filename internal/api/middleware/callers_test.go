@@ -13,7 +13,8 @@ func TestClientIP(t *testing.T) {
 		{"direct", "203.0.113.9:1", "", "", "203.0.113.9"},
 		{"a stranger's headers", "203.0.113.9:1", "198.51.100.1", "198.51.100.2", "203.0.113.9"},
 		{"behind a proxy here", "127.0.0.1:1", "198.51.100.1", "", "198.51.100.1"},
-		{"behind a proxy in a private network", "172.18.0.2:1", "", "198.51.100.2", "198.51.100.2"},
+		{"behind a proxy here that sets the other one", "127.0.0.1:1", "", "198.51.100.2", "198.51.100.2"},
+		{"a sandbox's headers", "172.18.0.5:1", "198.51.100.1", "198.51.100.2", "172.18.0.5"},
 		{"an entry the client wrote itself", "[::1]:1", "10.9.9.9, 198.51.100.1", "", "198.51.100.1"},
 		{"not an address", "127.0.0.1:1", "unknown", "", "127.0.0.1"},
 	} {
@@ -55,9 +56,21 @@ func TestSameOrigin(t *testing.T) {
 		assert.Equal(t, c.want, w.Code, c.name)
 	}
 
-	r := httptest.NewRequest(http.MethodPost, create, nil)
-	r.Header.Set("Origin", "https://any.example")
-	w := httptest.NewRecorder()
-	SameOrigin([]string{"https://*.example"})(ok).ServeHTTP(w, r)
-	assert.Equal(t, 200, w.Code, "a wildcard keeps its meaning")
+	for _, c := range []struct {
+		allowed, origin string
+		want            int
+	}{
+		{"*", "https://any.example", 200},
+		{"https://*.example", "https://any.example", 200},
+		{"https://*.example", "https://evil.test", 403},
+		{"HTTPS://App.example", "https://app.example", 200},
+		{"null", "null", 200},
+		{"", "https://evil.test", 403},
+	} {
+		r := httptest.NewRequest(http.MethodPost, create, nil)
+		r.Header.Set("Origin", c.origin)
+		w := httptest.NewRecorder()
+		SameOrigin([]string{c.allowed})(ok).ServeHTTP(w, r)
+		assert.Equal(t, c.want, w.Code, "%q for %q", c.origin, c.allowed)
+	}
 }

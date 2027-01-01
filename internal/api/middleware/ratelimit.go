@@ -161,15 +161,16 @@ func (rl *RateLimiter) Middleware() func(http.Handler) http.Handler {
 }
 
 // clientIP is the address a request is charged to. The headers of a reverse
-// proxy count only when the connection comes from this machine or a private
-// network: anybody else could write a new address into each request. Of
-// X-Forwarded-For only the last entry is the proxy's own.
+// proxy count only when the connection comes from this machine: anybody else
+// could write a new address into each request, also a sandbox, which reaches
+// the API from a private address. Of X-Forwarded-For only the last entry is the
+// proxy's own.
 func clientIP(r *http.Request) string {
 	host, _, err := net.SplitHostPort(r.RemoteAddr)
 	if err != nil {
 		host = r.RemoteAddr
 	}
-	if peer := net.ParseIP(host); peer == nil || !peer.IsLoopback() && !peer.IsPrivate() {
+	if peer := net.ParseIP(host); peer == nil || !peer.IsLoopback() {
 		return host
 	}
 	forwarded := strings.Join(r.Header.Values("X-Forwarded-For"), ",")
