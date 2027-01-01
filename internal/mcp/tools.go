@@ -266,9 +266,9 @@ func toolReadFile(s *Server) ToolDef {
 // --- write_file ---
 
 type writeFileArgs struct {
-	SandboxID string `json:"sandbox_id"`
-	Path      string `json:"path"`
-	Content   string `json:"content"`
+	SandboxID string  `json:"sandbox_id"`
+	Path      string  `json:"path"`
+	Content   *string `json:"content"`
 }
 
 func toolWriteFile(s *Server) ToolDef {
@@ -302,7 +302,12 @@ func toolWriteFile(s *Server) ToolDef {
 				return "", fmt.Errorf("invalid path: %w", err)
 			}
 
-			if err := s.engine.WriteFile(ctx, args.SandboxID, args.Path, []byte(args.Content)); err != nil {
+			// Left out or misspelled, it would empty the file.
+			if args.Content == nil {
+				return "", errors.New("content is required; pass an empty string to empty the file")
+			}
+
+			if err := s.engine.WriteFile(ctx, args.SandboxID, args.Path, []byte(*args.Content)); err != nil {
 				return "", err
 			}
 

@@ -97,3 +97,10 @@ func TestClient_FeatureProbe_CachedAcrossCalls(t *testing.T) {
 		"the version probe result is cached; it must not be re-fetched per create")
 	assert.EqualValues(t, 3, atomic.LoadInt64(&fs.createHits))
 }
+
+// An address with a slash at its end is the same server.
+func TestNew_TrailingSlash(t *testing.T) {
+	fs := newFeatureServer(t, `[]`)
+	_, err := New(fs.srv.URL+"/").CreateSandbox(context.Background(), SandboxConfig{Image: "x"})
+	require.NoError(t, err)
+}
