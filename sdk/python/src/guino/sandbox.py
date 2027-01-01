@@ -23,6 +23,22 @@ from guino.types import (
     SnapshotInfo,
 )
 
+# The timeout of a client that was not given one, in seconds.
+DEFAULT_TIMEOUT = 120.0
+
+
+def _exec_wait(client: httpx.Timeout, timeout: int | None) -> httpx.Timeout:
+    """Let a client with the default timeout wait for the end of an exec.
+
+    The server allows 300 seconds, also when no timeout is given. 90 more leave
+    room for a dead container that is started first. A timeout the caller chose
+    for the client is kept.
+    """
+    if client != httpx.Timeout(DEFAULT_TIMEOUT):
+        return client
+    read = max(DEFAULT_TIMEOUT, min(timeout or 300, 300) + 90)
+    return httpx.Timeout(DEFAULT_TIMEOUT, read=read)
+
 
 def _raise_for_status(response: httpx.Response) -> None:
     """Raise an appropriate exception for HTTP error responses."""
@@ -115,7 +131,11 @@ class Sandbox:
         """
         opts = ExecOpts(cmd=cmd, env=env, workdir=workdir, timeout=timeout)
         payload = opts.model_dump(exclude_none=True)
-        resp = self._client.post(f"{self._base_url}/exec", json=payload)
+        resp = self._client.post(
+            f"{self._base_url}/exec",
+            json=payload,
+            timeout=_exec_wait(self._client.timeout, timeout),
+        )
         _raise_for_status(resp)
         return ExecResult.model_validate(resp.json())
 
@@ -140,7 +160,11 @@ class Sandbox:
         """
         opts = ExecOpts(cmd=cmd, env=env, workdir=workdir, timeout=timeout)
         payload = opts.model_dump(exclude_none=True)
-        resp = await self._async_client.post(f"{self._base_url}/exec", json=payload)
+        resp = await self._async_client.post(
+            f"{self._base_url}/exec",
+            json=payload,
+            timeout=_exec_wait(self._async_client.timeout, timeout),
+        )
         _raise_for_status(resp)
         return ExecResult.model_validate(resp.json())
 

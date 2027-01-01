@@ -168,7 +168,7 @@ Correct: ["python3", "-c", "print(2+2)"]  Wrong: ["python3 -c 'print(2+2)'"]`,
 				},
 				"timeout": map[string]any{
 					"type":        "integer",
-					"description": "Execution timeout in seconds.",
+					"description": "Execution timeout in seconds (default and max 300). When it passes, the call fails with the output so far; the process may keep running in the sandbox.",
 				},
 			},
 			"required": []string{"sandbox_id", "cmd"},
@@ -185,25 +185,32 @@ Correct: ["python3", "-c", "print(2+2)"]  Wrong: ["python3 -c 'print(2+2)'"]`,
 				Cmd:     args.Cmd,
 				Env:     args.Env,
 				WorkDir: args.WorkDir,
+				// Calls run one after another: a command without an end would
+				// block every other one.
+				Timeout: maxExecTimeout,
 			}
-			if args.Timeout > 0 {
+			if args.Timeout > 0 && args.Timeout < int(maxExecTimeout/time.Second) {
 				opts.Timeout = time.Duration(args.Timeout) * time.Second
-				if opts.Timeout > maxExecTimeout {
-					opts.Timeout = maxExecTimeout
-				}
 			}
 
 			result, err := s.engine.Exec(ctx, args.SandboxID, opts)
+			if errors.Is(err, runtime.ErrExecTimeout) && result != nil {
+				return "", fmt.Errorf("%w\nstdout so far:\n%s\nstderr so far:\n%s", runtime.ErrExecTimeout, result.Stdout, result.Stderr)
+			}
 			if err != nil {
 				return "", err
 			}
 
-			return marshalResult(map[string]any{
+			out := map[string]any{
 				"exit_code": result.ExitCode,
 				"stdout":    result.Stdout,
 				"stderr":    result.Stderr,
 				"success":   result.ExitCode == 0,
-			})
+			}
+			if result.Truncated {
+				out["truncated"] = true
+			}
+			return marshalResult(out)
 		},
 	}
 }

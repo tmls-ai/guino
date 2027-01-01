@@ -147,13 +147,15 @@ POST /api/v1/sandboxes/{id}/exec
 | `cmd` | string[] | **required** | Command and arguments |
 | `env` | object | `{}` | Environment variables |
 | `workdir` | string | `""` | Working directory |
-| `timeout` | int | `30` | Timeout in seconds (max 300) |
+| `timeout` | int | `300` | Timeout in seconds (max 300) |
 
 Response:
 
 ```json
 {"exit_code": 0, "stdout": "hello\n", "stderr": ""}
 ```
+
+At most 16 MiB of output are kept, both streams together; then the answer has `"truncated": true`. When the timeout passes first, the answer is `408` with `error` and the output so far; the process may keep running in the sandbox. For longer work use a session.
 
 ### WebSocket Streaming
 
@@ -176,7 +178,7 @@ Server streams messages:
 {"type": "exit", "data": "0"}
 ```
 
-Connection closes after the `exit` message.
+Connection closes after the `exit` or `error` message. Without a `timeout` a stream has no time limit.
 
 ## File Operations
 
@@ -191,6 +193,8 @@ DELETE /api/v1/sandboxes/{id}/files?path=/tmp/hello.py           → Delete file
 POST   /api/v1/sandboxes/{id}/files/upload?path=/tmp/data.bin   → Upload (multipart, max 100MB)
 GET    /api/v1/sandboxes/{id}/files/download?path=/tmp/hello.py → Download (attachment)
 ```
+
+A file read and a directory listing end after five minutes and are limited to 100 MiB; over that they are an error.
 
 List directory response:
 

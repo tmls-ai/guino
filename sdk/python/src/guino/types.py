@@ -97,6 +97,7 @@ class ExecResult(BaseModel):
     exit_code: int
     stdout: str = ""
     stderr: str = ""
+    truncated: bool = False  # the output was longer than the server keeps
 
 
 class FileInfo(BaseModel):

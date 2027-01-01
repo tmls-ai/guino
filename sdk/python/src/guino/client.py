@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import httpx
 
-from guino.sandbox import SandboxManager
+from guino.sandbox import DEFAULT_TIMEOUT, SandboxManager
 
 
 class Guino:
@@ -37,7 +37,7 @@ class Guino:
         url: str = "http://localhost:8080",
         *,
         api_key: str | None = None,
-        timeout: float = 120.0,
+        timeout: float = DEFAULT_TIMEOUT,
     ) -> None:
         """Initialize the Guino client.
 

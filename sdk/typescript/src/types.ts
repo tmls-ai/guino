@@ -117,12 +117,14 @@ export interface ExecResult {
   stdout: string;
   /** Standard error of the command. */
   stderr: string;
+  /** True when the output was longer than the server keeps: 16 MiB, both streams together. */
+  truncated?: boolean;
 }
 
 /** A single message from a streaming exec session. */
 export interface ExecStreamMessage {
-  /** Message type: "stdout", "stderr", or "exit". */
-  type: "stdout" | "stderr" | "exit";
+  /** Message type: "stdout", "stderr", "exit", or "error". */
+  type: "stdout" | "stderr" | "exit" | "error";
   /** Message payload. */
   data: string;
 }
