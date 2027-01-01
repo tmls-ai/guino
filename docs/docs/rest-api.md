@@ -338,6 +338,8 @@ System-wide:
 }
 ```
 
+The answer also lists every sandbox and the free places of the host: see the [API reference](../api-reference.md#system-stats).
+
 ## Resources
 
 ### Resource Status
