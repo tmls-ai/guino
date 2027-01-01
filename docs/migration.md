@@ -26,6 +26,17 @@ resources. Do not run the previous runtime, `serve` or multiple MCP processes
 against those resources concurrently. A second database alone does not isolate
 Docker ownership.
 
+## Snapshots taken by an earlier build
+
+Snapshots now store the settings of their sandbox, and a restore applies them.
+A snapshot taken before this has none: it is restored without network and with
+the server defaults, which set no CPU or memory limit unless you configure one.
+To choose the settings, create a sandbox from its image,
+`den/snapshot:<snapshot id>`. Restored sandboxes now expire like any other
+sandbox. Sandboxes restored by an earlier build do not have the settings of
+their original and do not expire. Copy out any work you need from them first,
+then destroy them; a new snapshot of one has no settings either.
+
 ## SDK compatibility
 
 TypeScript and Python retain `Den` and `DenError` as exact aliases of `Guino`

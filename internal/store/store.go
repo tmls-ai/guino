@@ -48,6 +48,9 @@ type SnapshotRecord struct {
 	Name      string    `json:"name"`
 	ImageID   string    `json:"image_id"`
 	CreatedAt time.Time `json:"created_at"`
+	// Config is the sandbox's settings as runtime.SandboxConfig JSON, without
+	// secrets, so a restore can apply them. Empty when they were not known.
+	Config json.RawMessage `json:"config,omitempty"`
 }
 
 // Store defines the interface for state persistence.

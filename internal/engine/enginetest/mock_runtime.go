@@ -49,6 +49,10 @@ type MockRuntime struct {
 	UnpauseCalls int
 	UnpauseFn    func(ctx context.Context, id string) error
 	PauseFn      func(id string) error
+	// SnapshotImageFn, when set, replaces SnapshotImage.
+	SnapshotImageFn func(snapshotID string) (string, error)
+	// RemovedSnapshots records each RemoveSnapshot call.
+	RemovedSnapshots []string
 }
 
 // NewMockRuntime creates a new MockRuntime.
@@ -221,15 +225,21 @@ func (m *MockRuntime) Snapshot(_ context.Context, id string, name string) (*runt
 	return &runtime.SnapshotInfo{ID: "snap-1", SandboxID: id, Name: name}, nil
 }
 
-func (m *MockRuntime) Restore(_ context.Context, _ string) (string, error) {
-	return "restored-id", nil
+func (m *MockRuntime) SnapshotImage(_ context.Context, snapshotID string) (string, error) {
+	if m.SnapshotImageFn != nil {
+		return m.SnapshotImageFn(snapshotID)
+	}
+	return "den/snapshot:" + snapshotID, nil
 }
 
 func (m *MockRuntime) ListSnapshots(_ context.Context, _ string) ([]runtime.SnapshotInfo, error) {
 	return nil, nil
 }
 
-func (m *MockRuntime) RemoveSnapshot(_ context.Context, _ string) error {
+func (m *MockRuntime) RemoveSnapshot(_ context.Context, id string) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.RemovedSnapshots = append(m.RemovedSnapshots, id)
 	return nil
 }
 

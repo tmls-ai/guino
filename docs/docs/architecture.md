@@ -103,7 +103,7 @@ Security: path traversal protection, object size limits (100MB), SSRF protection
 BoltDB embedded key-value persistence:
 
 - **Sandboxes bucket** — Metadata (ID, image, status, timestamps)
-- **Snapshots bucket** — Metadata (ID, sandbox ID, name, image ID)
+- **Snapshots bucket**: Metadata (ID, sandbox ID, name, image ID, sandbox settings without environment values)
 
 Used for crash recovery only. Engine validates store records against Docker state on startup.
 

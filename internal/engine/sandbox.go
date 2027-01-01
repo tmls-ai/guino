@@ -342,6 +342,28 @@ func (s *Sandbox) record() *store.SandboxRecord {
 	}
 }
 
+// snapshotSettings is what a snapshot remembers of its sandbox: record's
+// secret-free config with the timeout in effect, without what names or belongs
+// to the original alone (labels, host ports, volumes, host folders, S3 targets,
+// the archive key). Nil when the settings are unknown, as for a sandbox
+// recorded by a version that did not store them.
+func (s *Sandbox) snapshotSettings() json.RawMessage {
+	cfg := s.Config
+	if cfg.NetworkMode == "" {
+		return nil
+	}
+	cfg.Env, cfg.Labels, cfg.Ports, cfg.HostBinds, cfg.State = nil, nil, nil, nil, nil
+	if cfg.Storage != nil {
+		cfg.Storage = &runtime.StorageConfig{Tmpfs: cfg.Storage.Tmpfs}
+	}
+	cfg.Timeout = s.Timeout
+	raw, err := json.Marshal(cfg)
+	if err != nil {
+		return nil
+	}
+	return raw
+}
+
 // MarshalJSON implements custom JSON marshaling to include the status field.
 func (s *Sandbox) MarshalJSON() ([]byte, error) {
 	type Alias struct {

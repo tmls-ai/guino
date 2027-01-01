@@ -22,7 +22,7 @@ See [Configuration](configuration.md) for the bind guard and platform restrictio
 
 ## Snapshots
 
-Snapshots use Docker image commits and metadata. They are not VM checkpoints: process memory, tmpfs contents and mounted volume data are not included. Restoring creates a new sandbox. Persistent volumes require their own data lifecycle and backups.
+Snapshots use Docker image commits and metadata. They are not VM checkpoints: process memory, tmpfs contents and mounted volume data are not included. Restoring creates a new sandbox with the limits, timeout and tmpfs mounts of the original and never a more open network; labels, ports, volumes and host binds are not carried over. A snapshot taken before settings were stored gets the server defaults and no network. Environment variables given at creation are stored in the snapshot image, so handle a snapshot like the secrets in them. Persistent volumes require their own data lifecycle and backups.
 
 The CLI supports snapshot create and restore. Listing/removing snapshots is available through the REST API/SDKs; there is no CLI `snapshot ls` command.
 

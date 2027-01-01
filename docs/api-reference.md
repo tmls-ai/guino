@@ -630,14 +630,17 @@ POST /api/v1/snapshots/{snapshotId}/restore
 
 Creates a new sandbox from the snapshot image.
 
+The new sandbox keeps the CPU, memory and PID limits, timeout, tmpfs mounts, working directory and `writable_rootfs` of the original; where the original had none, the server defaults apply. It gets the server's default network mode, or no network if the original had none or the default has become more open since. Guino labels, published ports, volumes, host binds, S3 settings and the `state` target are not carried over. (Docker itself still shows the labels of the original on the new container, because a committed image keeps them.)
+
+A snapshot without stored settings (taken by a version before this was recorded) is restored without network and with the server defaults for the rest, which set no CPU or memory limit unless configured. To choose other settings, create a sandbox with `"image": "den/snapshot:<snapshot id>"`.
+
+> **Note:** Environment variables set at creation are part of the snapshot image and are present in the restored sandbox. Treat a snapshot as you treat the secrets its sandbox was given, and delete it when it is no longer needed.
+
 Response `201 Created`:
 ```json
 {
   "id": "new_sandbox_id",
-  "image": "sha256:...",
-  "status": "running",
-  "created_at": "2026-03-03T12:05:00Z",
-  "expires_at": "2026-03-03T12:35:00Z"
+  "status": "running"
 }
 ```
 
