@@ -10,6 +10,7 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -47,7 +48,18 @@ var (
 	ErrInvalidState = errors.New("invalid state target")
 	// ErrRestoreKeyNotFound is a create whose restore_key does not exist (422).
 	ErrRestoreKeyNotFound = errors.New("restore_key not found")
+	// ErrInvalidKeep is a create request with unusable keep settings (400).
+	ErrInvalidKeep = errors.New("invalid keep settings")
+	// ErrNameTaken is a create with the name of another kept sandbox (409).
+	ErrNameTaken = errors.New("a sandbox with this name exists")
+	// ErrContainerMissing is an operation on a kept sandbox whose container was
+	// removed behind Guino's back. It wraps ErrNotRunning (409).
+	ErrContainerMissing = fmt.Errorf("%w: its container is gone, and its files with it; delete the sandbox to free its name", ErrNotRunning)
 )
+
+// keptIdleTimeout is when a kept sandbox without a timeout of its own is
+// stopped. Long, since a stop ends its programs.
+const keptIdleTimeout = 24 * time.Hour
 
 // Engine orchestrates sandbox lifecycle.
 type Engine struct {
@@ -63,6 +75,9 @@ type Engine struct {
 	// creating and draining are admission state, guarded by mu with count.
 	creating int
 	draining bool
+	// names maps the name of each kept sandbox to its ID, taken before its
+	// container is created. Guarded by mu.
+	names map[string]string
 	// reapSem bounds the reaper's workers; inflight lets tests wait for them.
 	reapSem         chan struct{}
 	inflight        sync.WaitGroup
@@ -91,6 +106,7 @@ func NewEngine(rt runtime.Runtime, st store.Store, cfg config.SandboxConfig, s3C
 		logger:         logger,
 		stopCh:         make(chan struct{}),
 		pressureCh:     make(chan PressureEvent, 16),
+		names:          make(map[string]string),
 	}
 	e.reapSem = make(chan struct{}, reapWorkers)
 	e.sweepStateTemp()
@@ -295,7 +311,7 @@ func (e *Engine) applyMemoryHigh(ctx context.Context, id string, memoryHigh int6
 }
 
 // CreateSandbox creates and starts a new sandbox.
-func (e *Engine) CreateSandbox(ctx context.Context, cfg runtime.SandboxConfig) (*Sandbox, error) {
+func (e *Engine) CreateSandbox(ctx context.Context, cfg runtime.SandboxConfig) (_ *Sandbox, err error) {
 	// Single network-policy chokepoint: validates the per-sandbox request,
 	// resolves the effective mode onto cfg.NetworkMode, normalizes ports and
 	// strips den.* labels. Returns a *netpolicy.ValidationError un-wrapped so
@@ -305,6 +321,22 @@ func (e *Engine) CreateSandbox(ctx context.Context, cfg runtime.SandboxConfig) (
 	}
 	if err := e.validateState(&cfg); err != nil {
 		return nil, err
+	}
+
+	if err := validateKeep(&cfg); err != nil {
+		return nil, err
+	}
+	id := xid.New().String()
+	if cfg.Name != "" {
+		if !e.takeName(cfg.Name, id) {
+			return nil, fmt.Errorf("%w: %q", ErrNameTaken, cfg.Name)
+		}
+		defer func() {
+			// A container that could not be removed again keeps its name.
+			if _, tracked := e.sandboxes.Load(id); err != nil && !tracked {
+				e.freeName(cfg.Name, id)
+			}
+		}()
 	}
 
 	if err := e.admit(false, cfg.Storage); err != nil {
@@ -341,6 +373,9 @@ func (e *Engine) CreateSandbox(ctx context.Context, cfg runtime.SandboxConfig) (
 	timeout := cfg.Timeout
 	if timeout == 0 {
 		timeout = e.config.DefaultTimeout
+		if cfg.Keep {
+			timeout = keptIdleTimeout
+		}
 	}
 
 	// Build tmpfs map from defaults + per-sandbox overrides
@@ -350,8 +385,6 @@ func (e *Engine) CreateSandbox(ctx context.Context, cfg runtime.SandboxConfig) (
 		return nil, fmt.Errorf("building tmpfs config: %w", err)
 	}
 	cfg.TmpfsMap = tmpfsMap
-
-	id := xid.New().String()
 
 	sandbox := &Sandbox{
 		ID:        id,
@@ -393,6 +426,13 @@ func (e *Engine) CreateSandbox(ctx context.Context, cfg runtime.SandboxConfig) (
 	// Store sandbox before hooks so it's discoverable during S3 init
 	e.sandboxes.Store(id, sandbox)
 	if err := e.saveSandbox(sandbox); err != nil {
+		if cfg.Keep {
+			// Without its record the next start of Guino would not know it.
+			if derr := e.DestroySandbox(context.WithoutCancel(ctx), id); derr != nil {
+				e.logger.Warn("failed to destroy a kept sandbox that was not saved", "id", id, "error", derr)
+			}
+			return nil, fmt.Errorf("saving kept sandbox: %w", err)
+		}
 		e.logger.Warn("failed to save sandbox to store", "id", id, "error", err)
 	}
 
@@ -441,7 +481,7 @@ func (e *Engine) StopSandbox(ctx context.Context, id string) error {
 	defer sandbox.release()
 
 	if err := e.runtime.Stop(ctx, id, 2*time.Second); err != nil {
-		return fmt.Errorf("stopping sandbox: %w", err)
+		return fmt.Errorf("stopping sandbox: %w", e.checkMissing(ctx, sandbox, err))
 	}
 
 	sandbox.setStatus(runtime.StatusStopped)
@@ -472,10 +512,14 @@ func (e *Engine) StartSandbox(ctx context.Context, id string) error {
 	}
 
 	if err := e.runtime.Start(ctx, id); err != nil {
-		return fmt.Errorf("starting sandbox: %w", err)
+		return fmt.Errorf("starting sandbox: %w", e.checkMissing(ctx, sandbox, err))
 	}
 
 	sandbox.setStatus(runtime.StatusRunning)
+	if sandbox.kept() {
+		// It may have been stopped for being idle; that time is over.
+		sandbox.Touch()
+	}
 	// A start asked for is a fresh run: earlier restarts no longer count.
 	sandbox.reviveMu.Lock()
 	sandbox.revives = nil
@@ -501,6 +545,9 @@ func (e *Engine) Info(ctx context.Context, id string) (*runtime.SandboxInfo, err
 	info, err := e.runtime.Info(ctx, id)
 	if err == nil && info.Status != runtime.StatusRunning && !info.Paused && e.revive(ctx, sb) {
 		info, err = e.runtime.Info(ctx, id)
+	}
+	if errors.Is(err, runtime.ErrContainerNotFound) {
+		err = e.checkMissing(ctx, sb, err)
 	}
 	return info, err
 }
@@ -544,6 +591,7 @@ func (e *Engine) DestroySandbox(ctx context.Context, id string) error {
 	if err := e.store.DeleteSandbox(id); err != nil {
 		e.logger.Warn("failed to delete sandbox from store", "id", id, "error", err)
 	}
+	e.freeName(sb.Config.Name, id)
 	e.decrementCount()
 
 	e.logger.Info("sandbox destroyed", "id", id)
@@ -586,31 +634,23 @@ func (e *Engine) resolveHostBinds(requested []runtime.HostBind) ([]runtime.HostB
 	return out, nil
 }
 
-// requireRunning returns nil if the sandbox exists and is running, or the
-// reason it is not (not-found / not-running / archiving). Callers only need
-// the gate, not the sandbox value.
-func (e *Engine) requireRunning(id string) error {
-	release, err := e.acquire(id)
-	if err != nil {
-		return err
-	}
-	release()
-	return nil
-}
-
 // reviving runs op, and runs it once more after starting the container again
 // when op was refused because the container had ended on its own: a `kill 1`,
 // or a `pkill -f python` that takes a Python init with it. A refused exec never
 // ran, so the retry cannot run a command twice.
 func reviving[T any](ctx context.Context, e *Engine, id string, op func() (T, error)) (T, error) {
 	v, err := op()
-	if !errors.Is(err, runtime.ErrContainerNotRunning) {
+	if err == nil {
+		return v, nil
+	}
+	sb, gerr := e.GetSandbox(id)
+	if gerr != nil {
 		return v, err
 	}
-	if sb, gerr := e.GetSandbox(id); gerr == nil && e.revive(ctx, sb) {
+	if errors.Is(err, runtime.ErrContainerNotRunning) && e.revive(ctx, sb) {
 		return op()
 	}
-	return v, err
+	return v, e.checkMissing(ctx, sb, err)
 }
 
 // reviveTimeout bounds one start of a dead container. A container started
@@ -703,17 +743,110 @@ func (e *Engine) revive(ctx context.Context, sb *Sandbox) bool {
 // streams, files, and sessions via Exec. Deliberately not in GetSandbox or
 // Info: a dashboard polling status would otherwise keep an abandoned sandbox
 // alive forever, which is the opposite of the point.
-func (e *Engine) acquire(id string) (func(), error) {
+func (e *Engine) acquire(ctx context.Context, id string) (func(), error) {
 	sb, err := e.GetSandbox(id)
 	if err != nil {
 		return nil, err
 	}
-	return sb.acquire()
+	release, err := sb.acquire()
+	if err != nil && sb.kept() {
+		return e.wake(ctx, sb)
+	}
+	return release, err
+}
+
+// wake holds a kept sandbox that is stopped or busy: it waits for the
+// operation in flight (an idle stop, a start by another caller) and starts the
+// container when it is not running.
+func (e *Engine) wake(ctx context.Context, sb *Sandbox) (func(), error) {
+	ctx, cancel := context.WithTimeout(ctx, reviveTimeout)
+	defer cancel()
+	for {
+		if cur, err := e.GetSandbox(sb.ID); err != nil || cur != sb {
+			return nil, ErrNotFound // destroyed meanwhile
+		}
+		release, err := sb.acquire()
+		if err == nil {
+			return release, nil
+		}
+		if errors.Is(err, ErrNotRunning) {
+			// As in revive: a caller that gives up must not cut a start in half.
+			sctx, scancel := context.WithTimeout(context.WithoutCancel(ctx), reviveTimeout)
+			err = e.StartSandbox(sctx, sb.ID)
+			scancel()
+			if err == nil {
+				continue
+			}
+		}
+		if !errors.Is(err, ErrBusy) {
+			return nil, err
+		}
+		select {
+		case <-ctx.Done():
+			return nil, err
+		case <-time.After(20 * time.Millisecond):
+		}
+	}
+}
+
+// checkMissing looks, after an operation on a kept sandbox failed, whether its
+// container is gone: then its status is missing and the error says so. Any
+// other error is returned as it is. The store is not written, since a destroy
+// may be deleting the record; a restart finds out by itself.
+func (e *Engine) checkMissing(ctx context.Context, sb *Sandbox, err error) error {
+	if err == nil || !sb.kept() {
+		return err
+	}
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
+	defer cancel()
+	if _, ierr := e.runtime.Info(ctx, sb.ID); !errors.Is(ierr, runtime.ErrContainerNotFound) {
+		return err
+	}
+	if sb.GetStatus() != runtime.StatusMissing {
+		e.logger.Error("the container of a kept sandbox is gone", "id", sb.ID, "name", sb.Config.Name)
+		sb.setStatus(runtime.StatusMissing)
+	}
+	return ErrContainerMissing
+}
+
+// keepName is what a name may look like: a repository or folder name.
+var keepName = regexp.MustCompile(`^[a-zA-Z0-9][a-zA-Z0-9._-]{0,62}$`)
+
+func validateKeep(cfg *runtime.SandboxConfig) error {
+	switch {
+	case !cfg.Keep && cfg.Name != "":
+		return fmt.Errorf("%w: name needs keep", ErrInvalidKeep)
+	case cfg.Keep && !keepName.MatchString(cfg.Name):
+		return fmt.Errorf("%w: keep needs a name of 1 to 63 letters, digits, dots, dashes and underscores that starts with a letter or digit", ErrInvalidKeep)
+	case cfg.Keep && cfg.Storage != nil && cfg.Storage.S3 != nil && cfg.Storage.S3.Mode == runtime.S3SyncModeHooks:
+		return fmt.Errorf("%w: keep and S3 mode hooks exclude each other, since a stop would lose files that are uploaded only on destroy", ErrInvalidKeep)
+	case cfg.Keep && cfg.State != nil:
+		return fmt.Errorf("%w: keep and state exclude each other, since an archived sandbox is removed", ErrInvalidKeep)
+	}
+	return nil
+}
+
+func (e *Engine) takeName(name, id string) bool {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	if _, taken := e.names[name]; taken {
+		return false
+	}
+	e.names[name] = id
+	return true
+}
+
+func (e *Engine) freeName(name, id string) {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	if e.names[name] == id {
+		delete(e.names, name)
+	}
 }
 
 // Exec runs a command in a sandbox.
 func (e *Engine) Exec(ctx context.Context, id string, opts runtime.ExecOpts) (*runtime.ExecResult, error) {
-	release, err := e.acquire(id)
+	release, err := e.acquire(ctx, id)
 	if err != nil {
 		return nil, err
 	}
@@ -723,7 +856,7 @@ func (e *Engine) Exec(ctx context.Context, id string, opts runtime.ExecOpts) (*r
 
 // ExecStream runs a streaming command in a sandbox.
 func (e *Engine) ExecStream(ctx context.Context, id string, opts runtime.ExecOpts) (runtime.ExecStream, error) {
-	release, err := e.acquire(id)
+	release, err := e.acquire(ctx, id)
 	if err != nil {
 		return nil, err
 	}
@@ -748,52 +881,64 @@ func (s *heldStream) Close() error {
 
 // ReadFile reads a file from a sandbox.
 func (e *Engine) ReadFile(ctx context.Context, id string, path string) ([]byte, error) {
-	if err := e.requireRunning(id); err != nil {
+	release, err := e.acquire(ctx, id)
+	if err != nil {
 		return nil, err
 	}
+	defer release()
 	return reviving(ctx, e, id, func() ([]byte, error) { return e.runtime.ReadFile(ctx, id, path) })
 }
 
 // WriteFile writes a file to a sandbox.
 func (e *Engine) WriteFile(ctx context.Context, id string, path string, content []byte) error {
-	if err := e.requireRunning(id); err != nil {
+	release, err := e.acquire(ctx, id)
+	if err != nil {
 		return err
 	}
-	_, err := reviving(ctx, e, id, func() (struct{}, error) { return struct{}{}, e.runtime.WriteFile(ctx, id, path, content) })
+	defer release()
+	_, err = reviving(ctx, e, id, func() (struct{}, error) { return struct{}{}, e.runtime.WriteFile(ctx, id, path, content) })
 	return err
 }
 
 // ListDir lists a directory in a sandbox.
 func (e *Engine) ListDir(ctx context.Context, id string, path string) ([]runtime.FileInfo, error) {
-	if err := e.requireRunning(id); err != nil {
+	release, err := e.acquire(ctx, id)
+	if err != nil {
 		return nil, err
 	}
+	defer release()
 	return reviving(ctx, e, id, func() ([]runtime.FileInfo, error) { return e.runtime.ListDir(ctx, id, path) })
 }
 
 // Stat returns metadata for a single file or directory in a sandbox.
 func (e *Engine) Stat(ctx context.Context, id string, path string) (*runtime.FileInfo, error) {
-	if err := e.requireRunning(id); err != nil {
+	release, err := e.acquire(ctx, id)
+	if err != nil {
 		return nil, err
 	}
+	defer release()
 	return reviving(ctx, e, id, func() (*runtime.FileInfo, error) { return e.runtime.Stat(ctx, id, path) })
 }
 
 // MkDir creates a directory in a sandbox.
 func (e *Engine) MkDir(ctx context.Context, id string, path string) error {
-	if err := e.requireRunning(id); err != nil {
+	release, err := e.acquire(ctx, id)
+	if err != nil {
 		return err
 	}
-	_, err := reviving(ctx, e, id, func() (struct{}, error) { return struct{}{}, e.runtime.MkDir(ctx, id, path) })
+	defer release()
+	_, err = reviving(ctx, e, id, func() (struct{}, error) { return struct{}{}, e.runtime.MkDir(ctx, id, path) })
 	return err
 }
 
 // RemoveFile removes a file from a sandbox.
 func (e *Engine) RemoveFile(ctx context.Context, id string, path string) error {
-	if err := e.requireRunning(id); err != nil {
+	release, err := e.acquire(ctx, id)
+	if err != nil {
 		return err
 	}
-	_, err := reviving(ctx, e, id, func() (struct{}, error) { return struct{}{}, e.runtime.RemoveFile(ctx, id, path) })
+	defer release()
+	_, err = reviving(ctx, e, id, func() (struct{}, error) { return struct{}{}, e.runtime.RemoveFile(ctx, id, path) })
 	return err
 }
 
@@ -805,7 +950,7 @@ func (e *Engine) Snapshot(ctx context.Context, id string, name string) (*runtime
 	}
 	snap, err := e.runtime.Snapshot(ctx, id, name)
 	if err != nil {
-		return nil, err
+		return nil, e.checkMissing(ctx, sb, err)
 	}
 	// Save to store
 	if err := e.store.SaveSnapshot(&store.SnapshotRecord{
@@ -892,17 +1037,20 @@ func (e *Engine) DeleteSnapshot(ctx context.Context, snapshotID string) error {
 
 // Stats returns stats for a sandbox.
 func (e *Engine) Stats(ctx context.Context, id string) (*runtime.SandboxStats, error) {
-	if _, err := e.GetSandbox(id); err != nil {
+	sb, err := e.GetSandbox(id)
+	if err != nil {
 		return nil, err
 	}
-	return e.runtime.Stats(ctx, id)
+	stats, err := e.runtime.Stats(ctx, id)
+	return stats, e.checkMissing(ctx, sb, err)
 }
 
 // Shutdown stops the engine. Sandboxes with a state target are left running
 // and restored by the next start (restoreFromStore), so restarting Guino on a
 // sandbox host never takes an agent's machine with it; they are saved one last
-// time so the latest lease and activity survive. Sandboxes without state are
-// destroyed as before: nothing would bring them back.
+// time so the latest lease and activity survive. Kept sandboxes stay the same
+// way, running or stopped. The others are destroyed: nothing would bring them
+// back.
 func (e *Engine) Shutdown(_ context.Context) {
 	e.shutdownOnce.Do(func() {
 		e.pressureMonitor.Stop() // Wait for monitor goroutine to finish before closing stopCh
@@ -914,7 +1062,7 @@ func (e *Engine) Shutdown(_ context.Context) {
 
 		var wg sync.WaitGroup
 		for _, sb := range e.ListSandboxes() {
-			if sb.Config.State != nil {
+			if sb.Config.State != nil || sb.kept() {
 				e.saveQuietly(sb)
 				continue
 			}
@@ -953,8 +1101,8 @@ const reapWorkers = 2
 const reapTimeout = time.Minute
 
 // reapExpired hands every sandbox that has work due to a worker: an archive
-// that did not finish, an idle sandbox with a state target (archived), and
-// any other idle sandbox (destroyed). When both workers are busy the rest
+// that did not finish, an idle sandbox with a state target (archived), an idle
+// kept one (stopped), and any other idle sandbox (destroyed). When both workers are busy the rest
 // wait for the next tick.
 func (e *Engine) reapExpired() {
 	now := time.Now()
@@ -991,6 +1139,8 @@ func (e *Engine) reapOne(sb *Sandbox, now time.Time) {
 		if err != nil && !errors.Is(err, ErrInUse) && !errors.Is(err, ErrArchiving) && !errors.Is(err, ErrBusy) {
 			e.logger.Warn("failed to archive idle sandbox", "id", sb.ID, "error", err)
 		}
+	case sb.kept():
+		e.stopIdle(sb, now)
 	default:
 		e.logger.Info("reaping expired sandbox", "id", sb.ID)
 		ctx, cancel := context.WithTimeout(context.Background(), reapTimeout)
@@ -1000,6 +1150,27 @@ func (e *Engine) reapOne(sb *Sandbox, now time.Time) {
 			e.logger.Warn("failed to reap sandbox", "id", sb.ID, "error", err)
 		}
 	}
+}
+
+// stopIdle stops a kept sandbox that is still idle. The status changes before
+// the claim ends, so an operation that waited finds it stopped and starts it.
+func (e *Engine) stopIdle(sb *Sandbox, now time.Time) {
+	if !sb.claimIdle(now) {
+		return
+	}
+	defer sb.release()
+	ctx, cancel := context.WithTimeout(context.Background(), reapTimeout)
+	defer cancel()
+	if err := e.runtime.Stop(ctx, sb.ID, 10*time.Second); err != nil {
+		if err = e.checkMissing(ctx, sb, err); !errors.Is(err, ErrContainerMissing) {
+			sb.failed()
+			e.logger.Warn("failed to stop an idle sandbox", "id", sb.ID, "error", err)
+		}
+		return
+	}
+	sb.setStatus(runtime.StatusStopped)
+	e.saveQuietly(sb)
+	e.logger.Info("idle sandbox stopped", "id", sb.ID, "name", sb.Config.Name)
 }
 
 func (e *Engine) restoreFromStore() {
@@ -1014,8 +1185,22 @@ func (e *Engine) restoreFromStore() {
 
 	e.mu.Lock()
 	for _, r := range records {
+		var cfg runtime.SandboxConfig
+		if len(r.Config) > 0 {
+			if err := json.Unmarshal(r.Config, &cfg); err != nil {
+				e.logger.Warn("unreadable sandbox config in store, restoring without it", "id", r.ID, "error", err)
+			}
+		}
+		if cfg.Labels == nil {
+			cfg.Labels = r.Labels
+		}
+
 		// Verify container still exists in Docker
 		info, err := e.runtime.Info(ctx, r.ID)
+		if errors.Is(err, runtime.ErrContainerNotFound) && cfg.Keep && !r.NeverStarted {
+			e.logger.Error("the container of a kept sandbox is gone", "id", r.ID, "name", cfg.Name)
+			info, err = &runtime.SandboxInfo{Status: runtime.StatusMissing}, nil
+		}
 		if errors.Is(err, runtime.ErrContainerNotFound) {
 			e.logger.Warn("removing stale sandbox from store (container not found)", "id", r.ID)
 			if delErr := e.store.DeleteSandbox(r.ID); delErr != nil {
@@ -1029,16 +1214,6 @@ func (e *Engine) restoreFromStore() {
 			e.logger.Warn("cannot inspect a stored sandbox, keeping it with its last known status",
 				"id", r.ID, "status", r.Status, "error", err)
 			info = &runtime.SandboxInfo{Status: runtime.SandboxStatus(r.Status)}
-		}
-
-		var cfg runtime.SandboxConfig
-		if len(r.Config) > 0 {
-			if err := json.Unmarshal(r.Config, &cfg); err != nil {
-				e.logger.Warn("unreadable sandbox config in store, restoring without it", "id", r.ID, "error", err)
-			}
-		}
-		if cfg.Labels == nil {
-			cfg.Labels = r.Labels
 		}
 		sandbox := &Sandbox{
 			ID:              r.ID,
@@ -1085,6 +1260,9 @@ func (e *Engine) restoreFromStore() {
 			sandbox.lastActivity = r.LastActivity
 		}
 		e.sandboxes.Store(r.ID, sandbox)
+		if cfg.Name != "" {
+			e.names[cfg.Name] = r.ID
+		}
 		e.count++
 		restored++
 	}

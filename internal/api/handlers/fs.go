@@ -60,6 +60,9 @@ func (h *FileHandler) ReadFile(w http.ResponseWriter, r *http.Request) {
 			writeError(w, http.StatusNotFound, "sandbox not found")
 			return
 		}
+		if writeKeptError(w, err) {
+			return
+		}
 		if errors.Is(err, runtime.ErrFileNotFound) {
 			writeError(w, http.StatusNotFound, "file not found: "+path)
 			return
@@ -101,6 +104,9 @@ func (h *FileHandler) WriteFile(w http.ResponseWriter, r *http.Request) {
 			writeError(w, http.StatusNotFound, "sandbox not found")
 			return
 		}
+		if writeKeptError(w, err) {
+			return
+		}
 		h.logger.Error("internal error", "error", err)
 		writeError(w, http.StatusInternalServerError, "internal server error")
 		return
@@ -125,6 +131,9 @@ func (h *FileHandler) ListDir(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		if errors.Is(err, engine.ErrNotFound) {
 			writeError(w, http.StatusNotFound, "sandbox not found")
+			return
+		}
+		if writeKeptError(w, err) {
 			return
 		}
 		if errors.Is(err, runtime.ErrFileNotFound) {
@@ -158,6 +167,9 @@ func (h *FileHandler) Stat(w http.ResponseWriter, r *http.Request) {
 			writeError(w, http.StatusNotFound, "sandbox not found")
 			return
 		}
+		if writeKeptError(w, err) {
+			return
+		}
 		// For a known, running sandbox a stat failure means the path does not
 		// exist; surface it as a 404 rather than a server error.
 		writeError(w, http.StatusNotFound, "file not found")
@@ -185,6 +197,9 @@ func (h *FileHandler) MkDir(w http.ResponseWriter, r *http.Request) {
 			writeError(w, http.StatusNotFound, "sandbox not found")
 			return
 		}
+		if writeKeptError(w, err) {
+			return
+		}
 		h.logger.Error("internal error", "error", err)
 		writeError(w, http.StatusInternalServerError, "internal server error")
 		return
@@ -209,6 +224,9 @@ func (h *FileHandler) RemoveFile(w http.ResponseWriter, r *http.Request) {
 	if err := h.engine.RemoveFile(r.Context(), id, path); err != nil {
 		if errors.Is(err, engine.ErrNotFound) {
 			writeError(w, http.StatusNotFound, "sandbox not found")
+			return
+		}
+		if writeKeptError(w, err) {
 			return
 		}
 		h.logger.Error("internal error", "error", err)
@@ -263,6 +281,9 @@ func (h *FileHandler) Upload(w http.ResponseWriter, r *http.Request) {
 			writeError(w, http.StatusNotFound, "sandbox not found")
 			return
 		}
+		if writeKeptError(w, err) {
+			return
+		}
 		h.logger.Error("internal error", "error", err)
 		writeError(w, http.StatusInternalServerError, "internal server error")
 		return
@@ -288,6 +309,9 @@ func (h *FileHandler) Download(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		if errors.Is(err, engine.ErrNotFound) {
 			writeError(w, http.StatusNotFound, "sandbox not found")
+			return
+		}
+		if writeKeptError(w, err) {
 			return
 		}
 		// A path that is not there is the caller's mistake, not Guino's fault.

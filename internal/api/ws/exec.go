@@ -2,6 +2,7 @@ package ws
 
 import (
 	"encoding/json"
+	"errors"
 	"io"
 	"log/slog"
 	"net/http"
@@ -95,7 +96,11 @@ func (h *ExecHandler) Handle(w http.ResponseWriter, r *http.Request) {
 	stream, err := h.engine.ExecStream(r.Context(), id, opts)
 	if err != nil {
 		h.logger.Error("exec stream failed", "sandbox", id, "error", err)
-		_ = conn.WriteJSON(wsExecMessage{Type: "error", Data: "failed to start command"})
+		msg := "failed to start command"
+		if errors.Is(err, engine.ErrContainerMissing) {
+			msg = engine.ErrContainerMissing.Error()
+		}
+		_ = conn.WriteJSON(wsExecMessage{Type: "error", Data: msg})
 		return
 	}
 	defer func() { _ = stream.Close() }()

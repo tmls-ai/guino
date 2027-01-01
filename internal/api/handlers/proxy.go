@@ -114,6 +114,8 @@ func (h *ProxyHandler) Proxy(w http.ResponseWriter, r *http.Request) {
 		switch {
 		case errors.Is(err, engine.ErrNotFound):
 			writeError(w, http.StatusNotFound, "sandbox not found")
+		case errors.Is(err, engine.ErrContainerMissing):
+			writeKeptError(w, err)
 		case errors.Is(err, errInvalidPort), errors.Is(err, errNoAddress):
 			writeError(w, http.StatusBadRequest, err.Error())
 		default:

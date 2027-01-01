@@ -42,6 +42,9 @@ type sessionLogsResponse struct {
 
 // writeSessionError maps engine errors onto status codes.
 func (h *SessionHandler) writeSessionError(w http.ResponseWriter, sandbox string, err error) {
+	if writeKeptError(w, err) {
+		return
+	}
 	switch {
 	case errors.Is(err, engine.ErrNotFound):
 		writeError(w, http.StatusNotFound, "sandbox not found")

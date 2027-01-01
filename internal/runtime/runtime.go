@@ -56,6 +56,9 @@ const (
 	// container is removed. It never runs again: lease, exec and a second
 	// archive are refused until the container is gone.
 	StatusArchiving SandboxStatus = "archiving"
+	// StatusMissing is a kept sandbox whose container is gone, removed by
+	// something other than Guino. Its record stays until it is deleted.
+	StatusMissing SandboxStatus = "missing"
 )
 
 // NetworkMode selects the network topology a sandbox container runs with.
@@ -172,6 +175,12 @@ type SandboxConfig struct {
 	// from RestoreKey before the container starts, archived to ArchiveKey
 	// instead of being destroyed when idle.
 	State *StateTarget `json:"state,omitempty"`
+	// Keep makes only an explicit destroy remove the sandbox: when idle it is
+	// stopped, a shutdown of Guino leaves it as it is, and the next operation
+	// on it starts it again.
+	Keep bool `json:"keep,omitempty"`
+	// Name identifies a kept sandbox, unique on this server.
+	Name string `json:"name,omitempty"`
 }
 
 // StateTarget names where a sandbox's state comes from and goes to. Paths are

@@ -41,7 +41,7 @@ func (h *SnapshotHandler) Create(w http.ResponseWriter, r *http.Request) {
 			writeError(w, http.StatusNotFound, "sandbox not found")
 			return
 		}
-		if writeAdmissionError(w, err) {
+		if writeKeptError(w, err) {
 			return
 		}
 		writeError(w, http.StatusInternalServerError, err.Error())

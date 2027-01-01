@@ -2,12 +2,14 @@ package handlers
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"errors"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -301,5 +303,50 @@ func TestSandboxHandler_Create_PidLimit(t *testing.T) {
 			require.NoError(t, err)
 			assert.Equal(t, tt.wantPids, sb.Config.PidLimit)
 		})
+	}
+}
+
+func TestSandboxHandler_Keep(t *testing.T) {
+	eng, mock := newTestEngineWithMock(t)
+	h := NewSandboxHandler(eng, slog.Default())
+	create := func(body string) *httptest.ResponseRecorder {
+		w := httptest.NewRecorder()
+		h.Create(w, httptest.NewRequest(http.MethodPost, "/", strings.NewReader(body)))
+		return w
+	}
+	w := create(`{"keep":true,"name":"shop"}`)
+	require.Equal(t, http.StatusCreated, w.Code, w.Body.String())
+	assert.Contains(t, w.Body.String(), `"keep":true,"name":"shop"`)
+
+	w = create(`{"keep":true,"name":"shop"}`)
+	assert.Equal(t, http.StatusConflict, w.Code)
+	assert.Contains(t, w.Body.String(), `"code":"name_taken"`)
+	assert.Equal(t, http.StatusBadRequest, create(`{"name":"shop"}`).Code)
+
+	mock.InfoErr = runtime.ErrContainerNotFound
+	mock.ExecFn = func(context.Context, string, runtime.ExecOpts) (*runtime.ExecResult, error) {
+		return nil, errors.New("no such container")
+	}
+	lost := func(string) error { return errors.New("no such container") }
+	mock.StopFn, mock.StartFn, mock.WriteFn = lost, lost, lost
+	sessions, files := NewSessionHandler(eng, slog.Default()), NewFileHandler(eng, slog.Default())
+	r := chi.NewRouter()
+	r.Post("/{id}/exec", NewExecHandler(eng, slog.Default()).Exec)
+	r.Post("/{id}/start", h.Start)
+	r.Post("/{id}/stop", h.Stop)
+	r.Post("/{id}/sessions", sessions.Create)
+	r.Post("/{id}/snapshots", NewSnapshotHandler(eng, slog.Default()).Create)
+	r.Get("/{id}/stats", NewStatsHandler(eng, slog.Default()).SandboxStats)
+	r.Put("/{id}/files", files.WriteFile)
+	r.Handle("/{id}/proxy/{port}/*", http.HandlerFunc(NewProxyHandler(eng, slog.Default(), nil).Proxy))
+	base := "/" + eng.ListSandboxes()[0].ID
+	for _, c := range [][3]string{
+		{"PUT", "/files?path=/a", "a"}, {"POST", "/exec", `{"cmd":["true"]}`}, {"POST", "/sessions", `{"name":"a"}`},
+		{"POST", "/snapshots", `{"name":"a"}`}, {"GET", "/stats", ""}, {"POST", "/stop", ""}, {"POST", "/start", ""}, {"GET", "/proxy/80/", ""},
+	} {
+		w = httptest.NewRecorder()
+		r.ServeHTTP(w, httptest.NewRequest(c[0], base+c[1], strings.NewReader(c[2])))
+		assert.Equal(t, http.StatusConflict, w.Code, c[1])
+		assert.Contains(t, w.Body.String(), `"code":"container_missing"`, c[1])
 	}
 }

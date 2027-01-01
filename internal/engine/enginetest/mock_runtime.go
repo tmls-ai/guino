@@ -45,6 +45,10 @@ type MockRuntime struct {
 	// decides each Start.
 	Exited  map[string]bool
 	StartFn func(id string) error
+	// WriteFn, when set, runs during each WriteFile.
+	WriteFn func(id string) error
+	// StopFn, when set, decides each Stop.
+	StopFn func(id string) error
 	// InfoErr, when set, is the error of every Info.
 	InfoErr      error
 	PauseCalls   int
@@ -96,6 +100,11 @@ func (m *MockRuntime) Start(ctx context.Context, id string) error {
 }
 
 func (m *MockRuntime) Stop(_ context.Context, id string, _ time.Duration) error {
+	if m.StopFn != nil {
+		if err := m.StopFn(id); err != nil {
+			return err
+		}
+	}
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	m.Stopped[id] = true
@@ -204,6 +213,11 @@ func (m *MockRuntime) ReadFile(_ context.Context, id string, _ string) ([]byte, 
 }
 
 func (m *MockRuntime) WriteFile(_ context.Context, id string, _ string, _ []byte) error {
+	if m.WriteFn != nil {
+		if err := m.WriteFn(id); err != nil {
+			return err
+		}
+	}
 	return m.refuse(id)
 }
 
@@ -227,6 +241,9 @@ func (m *MockRuntime) RemoveFile(_ context.Context, id string, _ string) error {
 }
 
 func (m *MockRuntime) Snapshot(_ context.Context, id string, name string) (*runtime.SnapshotInfo, error) {
+	if m.InfoErr != nil {
+		return nil, m.InfoErr
+	}
 	return &runtime.SnapshotInfo{ID: "snap-1", SandboxID: id, Name: name}, nil
 }
 
@@ -249,6 +266,9 @@ func (m *MockRuntime) RemoveSnapshot(_ context.Context, id string) error {
 }
 
 func (m *MockRuntime) Stats(_ context.Context, _ string) (*runtime.SandboxStats, error) {
+	if m.InfoErr != nil {
+		return nil, m.InfoErr
+	}
 	return &runtime.SandboxStats{CPUPercent: 5.0, MemoryUsage: 1024}, nil
 }
 

@@ -107,6 +107,12 @@ func (s *Sandbox) releaser() func() {
 // check and the hold are one step, so an archive cannot start in between.
 func (s *Sandbox) acquire() (release func(), err error) {
 	s.mu.Lock()
+	// A kept sandbox may be stopping for being idle: the caller waits for it
+	// and starts it again (Engine.wake), so its command is never cut off.
+	if s.busy && s.keptLocked() {
+		s.mu.Unlock()
+		return nil, ErrBusy
+	}
 	if err := s.runningLocked(); err != nil {
 		s.mu.Unlock()
 		return nil, err
@@ -220,6 +226,31 @@ func (s *Sandbox) claimResume(now time.Time) bool {
 	return true
 }
 
+// kept reports whether only an explicit destroy may remove the sandbox. A
+// create that failed half way left nothing worth keeping.
+func (s *Sandbox) kept() bool {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	return s.keptLocked()
+}
+
+func (s *Sandbox) keptLocked() bool {
+	return s.Config.Keep && !s.neverStarted
+}
+
+// claimIdle takes a running sandbox that is still idle for an idle stop. One
+// step under the lock that acquire takes too: an operation either holds the
+// sandbox, and it is not stopped, or finds it busy and waits.
+func (s *Sandbox) claimIdle(now time.Time) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.claimableLocked() != nil || s.status != runtime.StatusRunning || !s.expiredLocked(now) {
+		return false
+	}
+	s.busy = true
+	return true
+}
+
 func (s *Sandbox) release() {
 	s.mu.Lock()
 	s.busy = false
@@ -244,6 +275,9 @@ func (s *Sandbox) due(now time.Time) bool {
 	defer s.mu.RUnlock()
 	if s.busy || s.stuck || now.Before(s.nextAttempt) {
 		return false
+	}
+	if s.keptLocked() && s.status != runtime.StatusRunning {
+		return false // stopped for being idle is where it stays
 	}
 	return s.status == runtime.StatusArchiving || s.expiredLocked(now)
 }
@@ -345,7 +379,7 @@ func (s *Sandbox) record() *store.SandboxRecord {
 // snapshotSettings is what a snapshot remembers of its sandbox: record's
 // secret-free config with the timeout in effect, without what names or belongs
 // to the original alone (labels, host ports, volumes, host folders, S3 targets,
-// the archive key). Nil when the settings are unknown, as for a sandbox
+// the archive key, its name and that it is kept). Nil when the settings are unknown, as for a sandbox
 // recorded by a version that did not store them.
 func (s *Sandbox) snapshotSettings() json.RawMessage {
 	cfg := s.Config
@@ -357,6 +391,10 @@ func (s *Sandbox) snapshotSettings() json.RawMessage {
 		cfg.Storage = &runtime.StorageConfig{Tmpfs: cfg.Storage.Tmpfs}
 	}
 	cfg.Timeout = s.Timeout
+	if cfg.Keep {
+		cfg.Keep, cfg.Name = false, ""
+		cfg.Timeout = s.Config.Timeout // not the long default of a kept one
+	}
 	raw, err := json.Marshal(cfg)
 	if err != nil {
 		return nil

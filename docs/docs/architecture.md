@@ -61,7 +61,7 @@ Orchestrates sandbox lifecycle and enforces business rules:
 - **Recovery** — On startup, loads from BoltDB, validates against Docker state, removes stale records
 - **Storage** — S3 hook init/cleanup, volume validation, tmpfs configuration
 
-State machine: `creating → running → stopped / error`. Exec, ReadFile, WriteFile require `running` status.
+State machine: `creating → running → stopped / error`. Exec, ReadFile, WriteFile require `running` status; they start a stopped sandbox that was created with `keep`.
 
 ### 3. Docker Runtime (`internal/runtime/docker/`)
 

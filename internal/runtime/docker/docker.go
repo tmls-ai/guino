@@ -397,6 +397,12 @@ func buildContainerCreateSpec(id string, cfg runtime.SandboxConfig, networkID st
 		Tmpfs:          cfg.TmpfsMap,
 		Mounts:         mounts,
 	}
+	if cfg.Keep {
+		// People install software in a kept sandbox and run services under
+		// other users: root there has to signal them, and keep the setgid bit
+		// when it writes files for them.
+		hostCfg.CapAdd = append(hostCfg.CapAdd, "KILL", "FSETID")
+	}
 	if cfg.PidLimit > 0 {
 		hostCfg.PidsLimit = &cfg.PidLimit
 	} else {

@@ -54,6 +54,10 @@ type createSandboxRequest struct {
 	Labels map[string]string `json:"labels,omitempty"`
 	// State makes the sandbox's state outlive the host (restore and archive).
 	State *runtime.StateTarget `json:"state,omitempty"`
+	// Keep makes only a DELETE remove the sandbox; it needs a Name, unique on
+	// this server.
+	Keep bool   `json:"keep,omitempty"`
+	Name string `json:"name,omitempty"`
 }
 
 type sandboxResponse struct {
@@ -69,6 +73,8 @@ type sandboxResponse struct {
 	LeasedUntil  time.Time `json:"leased_until,omitzero"`
 	LastLeasedAt time.Time `json:"last_leased_at,omitzero"`
 	LastActivity time.Time `json:"last_activity,omitzero"`
+	Keep         bool      `json:"keep,omitempty"`
+	Name         string    `json:"name,omitempty"`
 }
 
 func toSandboxResponse(s *engine.Sandbox) sandboxResponse {
@@ -84,6 +90,8 @@ func toSandboxResponse(s *engine.Sandbox) sandboxResponse {
 		LeasedUntil:  a.LeasedUntil,
 		LastLeasedAt: a.LastLeasedAt,
 		LastActivity: a.LastActivity,
+		Keep:         s.Config.Keep,
+		Name:         s.Config.Name,
 	}
 }
 
@@ -115,6 +123,8 @@ func (h *SandboxHandler) Create(w http.ResponseWriter, r *http.Request) {
 		HostBinds:      req.HostBinds,
 		Labels:         req.Labels,
 		State:          req.State,
+		Keep:           req.Keep,
+		Name:           req.Name,
 	}
 	if req.Timeout > 0 {
 		cfg.Timeout = time.Duration(req.Timeout) * time.Second
@@ -134,8 +144,12 @@ func (h *SandboxHandler) Create(w http.ResponseWriter, r *http.Request) {
 			writeJSON(w, http.StatusUnprocessableEntity, map[string]string{"error": err.Error(), "code": "restore_key_not_found"})
 			return
 		}
-		if errors.Is(err, engine.ErrInvalidState) {
+		if errors.Is(err, engine.ErrInvalidState) || errors.Is(err, engine.ErrInvalidKeep) {
 			writeError(w, http.StatusBadRequest, err.Error())
+			return
+		}
+		if errors.Is(err, engine.ErrNameTaken) {
+			writeJSON(w, http.StatusConflict, map[string]string{"error": err.Error(), "code": "name_taken"})
 			return
 		}
 		if errors.Is(err, engine.ErrHostBindRejected) {
@@ -220,7 +234,10 @@ func (h *SandboxHandler) Stop(w http.ResponseWriter, r *http.Request) {
 			writeError(w, http.StatusNotFound, "sandbox not found")
 			return
 		}
-		if errors.Is(err, engine.ErrArchiving) || errors.Is(err, engine.ErrBusy) {
+		if writeKeptError(w, err) {
+			return
+		}
+		if errors.Is(err, engine.ErrArchiving) {
 			writeError(w, http.StatusConflict, err.Error())
 			return
 		}
@@ -239,11 +256,11 @@ func (h *SandboxHandler) Start(w http.ResponseWriter, r *http.Request) {
 			writeError(w, http.StatusNotFound, "sandbox not found")
 			return
 		}
-		if errors.Is(err, engine.ErrArchiving) || errors.Is(err, engine.ErrBusy) {
-			writeError(w, http.StatusConflict, err.Error())
+		if writeKeptError(w, err) {
 			return
 		}
-		if writeAdmissionError(w, err) {
+		if errors.Is(err, engine.ErrArchiving) {
+			writeError(w, http.StatusConflict, err.Error())
 			return
 		}
 		h.logger.Error("failed to start sandbox", "id", id, "error", err)

@@ -21,7 +21,7 @@ var (
 // capability hint only — NOT an authentication or authorization signal. SDKs
 // use it lazily to fail fast against servers that predate a feature. Keep the
 // tokens stable; they are part of the public API surface.
-var ServerFeatures = []string{"network_mode", "start", "file_stat", "sandbox_ip", "writable_rootfs", "sessions", "port_proxy", "host_binds", "egress_profile", "lease", "archive", "drain", "labels"}
+var ServerFeatures = []string{"network_mode", "start", "file_stat", "sandbox_ip", "writable_rootfs", "sessions", "port_proxy", "host_binds", "egress_profile", "lease", "archive", "drain", "labels", "keep"}
 
 // SetVersion sets the build version info.
 func SetVersion(v, c, b string) {
@@ -106,4 +106,19 @@ func RequireAuth(enabled bool, h http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, _ *http.Request) {
 		writeError(w, http.StatusForbidden, "this route requires auth.enabled")
 	}
+}
+
+// writeKeptError answers an operation on a kept sandbox that could not start
+// it again: 409 when its container is gone or another operation does not end,
+// else the admission answers. Reports whether it wrote a response.
+func writeKeptError(w http.ResponseWriter, err error) bool {
+	switch {
+	case errors.Is(err, engine.ErrContainerMissing):
+		writeJSON(w, http.StatusConflict, map[string]string{"error": engine.ErrContainerMissing.Error(), "code": "container_missing"})
+	case errors.Is(err, engine.ErrBusy):
+		writeError(w, http.StatusConflict, err.Error())
+	default:
+		return writeAdmissionError(w, err)
+	}
+	return true
 }

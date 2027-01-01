@@ -218,6 +218,9 @@ func (h *S3Handler) Import(w http.ResponseWriter, r *http.Request) {
 			writeError(w, http.StatusNotFound, "sandbox not found")
 			return
 		}
+		if writeKeptError(w, err) {
+			return
+		}
 		writeError(w, http.StatusInternalServerError, "failed to write file to sandbox")
 		return
 	}
@@ -276,6 +279,9 @@ func (h *S3Handler) Export(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		if errors.Is(err, engine.ErrNotFound) {
 			writeError(w, http.StatusNotFound, "sandbox not found")
+			return
+		}
+		if writeKeptError(w, err) {
 			return
 		}
 		writeError(w, http.StatusInternalServerError, "failed to read file from sandbox")
