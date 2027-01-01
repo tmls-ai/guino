@@ -26,6 +26,10 @@ var ErrFileNotFound = errors.New("file not found")
 // Nothing ran, so the caller may start the container and try again.
 var ErrContainerNotRunning = errors.New("sandbox container is not running")
 
+// ErrContainerNotFound is Info's answer for a sandbox whose container is gone.
+// Any other error of Info says nothing about the container.
+var ErrContainerNotFound = errors.New("sandbox container not found")
+
 // ErrDiskFull refuses a new container or snapshot because the disk that holds
 // them is nearly full.
 var ErrDiskFull = errors.New("the disk of Docker on this host is nearly full, free some space first")

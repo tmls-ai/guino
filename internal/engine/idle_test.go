@@ -1,6 +1,8 @@
 package engine
 
 import (
+	"errors"
+	"fmt"
 	"testing"
 	"time"
 
@@ -132,6 +134,42 @@ func TestRestoreGivesAFreshIdleWindow(t *testing.T) {
 	require.NoError(t, err)
 	assert.False(t, sb.IsExpired())
 	assert.Greater(t, time.Until(sb.Expiry()), 9*time.Minute)
+}
+
+// Only a container that is gone takes its sandbox with it. Another error at
+// start, such as a busy Docker, must not make Guino forget a running container.
+func TestRestoreForgetsOnlyAContainerThatIsGone(t *testing.T) {
+	for _, tc := range []struct {
+		name, stored string
+		infoErr      error
+		want         runtime.SandboxStatus // empty: forgotten
+	}{
+		{"gone", "running", fmt.Errorf("inspecting: %w", runtime.ErrContainerNotFound), ""},
+		{"Docker fails, was running", "running", errors.New("daemon is busy"), runtime.StatusRunning},
+		{"Docker fails, was stopped", "stopped", errors.New("daemon is busy"), runtime.StatusStopped},
+		{"Docker fails, was being archived", "archiving", errors.New("daemon is busy"), runtime.StatusArchiving},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			eng, mock := newTestEngine(t)
+			require.NoError(t, eng.store.SaveSandbox(&store.SandboxRecord{
+				ID: "a", Status: tc.stored, CreatedAt: time.Now().UTC(), Timeout: time.Minute,
+			}))
+			mock.InfoErr = tc.infoErr
+			eng.restoreFromStore()
+			mock.InfoErr = nil
+
+			_, storeErr := eng.store.GetSandbox("a")
+			sb, err := eng.GetSandbox("a")
+			if tc.want == "" {
+				require.ErrorIs(t, err, ErrNotFound)
+				require.Error(t, storeErr)
+				return
+			}
+			require.NoError(t, err)
+			require.NoError(t, storeErr)
+			assert.Equal(t, tc.want, sb.GetStatus())
+		})
+	}
 }
 
 // A held operation (a proxied WebSocket, a blocking exec) keeps the sandbox

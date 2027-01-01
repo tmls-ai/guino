@@ -1016,12 +1016,19 @@ func (e *Engine) restoreFromStore() {
 	for _, r := range records {
 		// Verify container still exists in Docker
 		info, err := e.runtime.Info(ctx, r.ID)
-		if err != nil {
+		if errors.Is(err, runtime.ErrContainerNotFound) {
 			e.logger.Warn("removing stale sandbox from store (container not found)", "id", r.ID)
 			if delErr := e.store.DeleteSandbox(r.ID); delErr != nil {
 				e.logger.Warn("failed to delete stale sandbox from store", "id", r.ID, "error", delErr)
 			}
 			continue
+		}
+		if err != nil {
+			// Docker did not say that the container is gone. Forgetting it would
+			// leave it running with nobody able to reach or remove it.
+			e.logger.Warn("cannot inspect a stored sandbox, keeping it with its last known status",
+				"id", r.ID, "status", r.Status, "error", err)
+			info = &runtime.SandboxInfo{Status: runtime.SandboxStatus(r.Status)}
 		}
 
 		var cfg runtime.SandboxConfig

@@ -43,8 +43,10 @@ type MockRuntime struct {
 	// Exited marks a container whose process ended on its own: Info reports
 	// it stopped and Exec refuses it until the next Start. StartFn, when set,
 	// decides each Start.
-	Exited       map[string]bool
-	StartFn      func(id string) error
+	Exited  map[string]bool
+	StartFn func(id string) error
+	// InfoErr, when set, is the error of every Info.
+	InfoErr      error
 	PauseCalls   int
 	UnpauseCalls int
 	UnpauseFn    func(ctx context.Context, id string) error
@@ -149,6 +151,9 @@ func (m *MockRuntime) IsPaused(id string) bool {
 func (m *MockRuntime) Info(_ context.Context, id string) (*runtime.SandboxInfo, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
+	if m.InfoErr != nil {
+		return nil, m.InfoErr
+	}
 	status := runtime.StatusRunning
 	if m.Paused[id] || m.Exited[id] {
 		status = runtime.StatusStopped
