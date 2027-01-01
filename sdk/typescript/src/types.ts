@@ -91,7 +91,7 @@ export interface ExecOptions {
 }
 
 /** The current status of a sandbox. */
-export type SandboxStatus = "creating" | "running" | "stopped" | "error";
+export type SandboxStatus = "creating" | "running" | "stopped" | "error" | "missing";
 
 /** Represents a sandbox instance returned by the API. */
 export interface SandboxInfo {

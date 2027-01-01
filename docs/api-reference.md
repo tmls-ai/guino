@@ -195,7 +195,7 @@ Error: `404` — Sandbox not found
 POST /api/v1/sandboxes/{id}/stop
 ```
 
-Stops the container without removing it. The sandbox can be inspected but not used for exec or file operations.
+Stops the container without removing it. The sandbox can be inspected but not used for exec or file operations, except that a kept one starts again at the next such call.
 
 Response `200 OK`:
 ```json
@@ -216,6 +216,26 @@ Response `204 No Content`
 
 Error: `404` — Sandbox not found
 
+
+### Kept Sandboxes
+
+`POST /api/v1/sandboxes` with `"keep": true` and a `name` makes a sandbox that only `DELETE` removes:
+
+```json
+{"image": "my-image", "writable_rootfs": true, "keep": true, "name": "shop"}
+```
+
+- When idle it is stopped, not destroyed: after its `timeout`, or after 24 hours when the request has none. The next command or file call starts it again. Files stay; running programs and everything on tmpfs mounts (by default `/tmp`, `/home/sandbox`, `/run` and `/var/tmp`) do not. The port proxy does not start a stopped one.
+- A stop or update of Guino leaves it as it is, running or stopped. After a restart of the host the next command starts it.
+- `name` has 1 to 63 letters, digits, `.`, `_` and `-`, starts with a letter or digit, and is unique on the server; a second one answers `409` with `"code": "name_taken"`. A delete frees it. A `name` without `keep` answers `400`.
+- When its container was removed by something else, its `status` is `missing` and commands answer `409` with `"code": "container_missing"`. The record stays until `DELETE`.
+- It has the `KILL` and `FSETID` capabilities in addition to the usual ones, so that root in it can end processes of other users.
+- A stopped one still counts toward the sandbox limit and a drain. Starting it can be refused like any start: `409` while draining, `503` under memory pressure.
+- `keep` cannot be combined with `state` or with S3 mode `hooks`.
+
+**Do not run `docker container prune` or `docker system prune` on this host:** both delete stopped containers, and the files of a stopped kept sandbox with them.
+
+Going back to a version of Guino without `keep` loses these sandboxes: it does not know the setting and destroys them at its next stop.
 
 ### Labels and State
 
@@ -278,7 +298,7 @@ From now on create, start and snapshot restore answer `409`. Idempotent; not kep
 
 Response `200 OK`: `{"draining": true, "count": 1}`
 
-Guino shutdown leaves sandboxes with a `state` target running and destroys the others; a restart restores the kept ones (config, labels, ports, lease, state target). An archive that had begun before a restart comes back `archiving` and is finished by the reaper (a fresh upload or a true 412, then the remove). Lease, archive and drain answer `403` when `auth.enabled` is off.
+Guino shutdown leaves [kept sandboxes](#kept-sandboxes) and those with a `state` target as they are and destroys the others; a restart restores the kept ones (config, labels, ports, lease, state target). An archive that had begun before a restart comes back `archiving` and is finished by the reaper (a fresh upload or a true 412, then the remove). Lease, archive and drain answer `403` when `auth.enabled` is off.
 
 ---
 
@@ -646,7 +666,7 @@ POST /api/v1/snapshots/{snapshotId}/restore
 
 Creates a new sandbox from the snapshot image.
 
-The new sandbox keeps the CPU, memory and PID limits, timeout, tmpfs mounts, working directory and `writable_rootfs` of the original; where the original had none, the server defaults apply. It gets the server's default network mode, or no network if the original had none or the default has become more open since. Guino labels, published ports, volumes, host binds, S3 settings and the `state` target are not carried over. (Docker itself still shows the labels of the original on the new container, because a committed image keeps them.)
+The new sandbox keeps the CPU, memory and PID limits, timeout, tmpfs mounts, working directory and `writable_rootfs` of the original; where the original had none, the server defaults apply. It gets the server's default network mode, or no network if the original had none or the default has become more open since. Guino labels, published ports, volumes, host binds, S3 settings, the `state` target, `keep` and `name` are not carried over. (Docker itself still shows the labels of the original on the new container, because a committed image keeps them.)
 
 A snapshot without stored settings (taken by a version before this was recorded) is restored without network and with the server defaults for the rest, which set no CPU or memory limit unless configured. To choose other settings, create a sandbox with `"image": "den/snapshot:<snapshot id>"`.
 

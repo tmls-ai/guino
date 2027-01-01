@@ -100,6 +100,24 @@ Content-Type: application/json
 - `429`：超出速率限制，或已达到沙箱数量上限
 - `503`：主机内存压力过高，或 Docker 所在磁盘的可用空间不足 1 GiB
 
+### 保留沙箱
+
+创建时传入 `"keep": true` 和 `name`，沙箱就只会被 `DELETE` 移除：
+
+```json
+{"image": "my-image", "writable_rootfs": true, "keep": true, "name": "shop"}
+```
+
+- 空闲时停止而不销毁：超过 `timeout` 后，未设置时为 24 小时后。下一次命令或文件调用会重新启动它。文件会保留；正在运行的程序和 tmpfs 挂载（默认 `/tmp`、`/home/sandbox`、`/run`、`/var/tmp`）中的内容不会保留。
+- 停止或更新 Guino 不会影响它。
+- `name` 为 1 到 63 个字母、数字、`.`、`_`、`-`，以字母或数字开头，在服务器上唯一；重复时返回 `409` 和 `"code": "name_taken"`。只有 `name` 没有 `keep` 时返回 `400`。
+- 如果容器被其他程序移除，`status` 为 `missing`，命令返回 `409` 和 `"code": "container_missing"`，记录保留到 `DELETE`。
+- 不能与 `state` 或 S3 `hooks` 模式同时使用。
+
+**不要在该主机上运行 `docker container prune` 或 `docker system prune`：** 它们会删除已停止的容器及其中的文件。
+
+退回到不支持 `keep` 的 Guino 版本会丢失这些沙箱：旧版本不认识该设置，会在下次停止时销毁它们。
+
 ### 列出沙箱
 
 ```
@@ -135,7 +153,7 @@ GET /api/v1/sandboxes/{id}
 POST /api/v1/sandboxes/{id}/stop
 ```
 
-停止容器但不移除。沙箱可查看但不能执行操作。
+停止容器但不移除。沙箱可查看但不能执行操作；保留沙箱除外，下一次命令或文件调用会重新启动它。
 
 响应 `200 OK`：
 ```json
@@ -331,7 +349,7 @@ GET /api/v1/sandboxes/{id}/snapshots
 POST /api/v1/snapshots/{snapshotId}/restore
 ```
 
-从快照镜像创建新沙箱。新沙箱保留原沙箱的 CPU/内存/PID 限制、超时、tmpfs 挂载、工作目录和 `writable_rootfs`，且网络不会比原沙箱更开放；标签、端口、卷、主机绑定、S3 设置和 `state` 不会保留。原沙箱未设置的项使用服务器默认值。
+从快照镜像创建新沙箱。新沙箱保留原沙箱的 CPU/内存/PID 限制、超时、tmpfs 挂载、工作目录和 `writable_rootfs`，且网络不会比原沙箱更开放；标签、端口、卷、主机绑定、S3 设置、`state`、`keep` 和 `name` 不会保留。原沙箱未设置的项使用服务器默认值。
 
 没有保存设置的旧快照将以服务器默认值恢复（除非另行配置，否则没有 CPU 和内存限制），且没有网络。如需其他设置，请使用 `"image": "den/snapshot:<快照 ID>"` 创建沙箱。
 

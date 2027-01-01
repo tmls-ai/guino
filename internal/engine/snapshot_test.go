@@ -165,6 +165,9 @@ func TestSandbox_SnapshotSettings_LeavesOut(t *testing.T) {
 		Ports:       []runtime.PortMapping{{SandboxPort: 80, HostPort: 8080}},
 		HostBinds:   []runtime.HostBind{{HostPath: "/srv", MountPath: "/srv"}},
 		State:       &runtime.StateTarget{Bucket: "b", ArchiveKey: "k"},
+		Timeout:     time.Minute,
+		Keep:        true,
+		Name:        "a",
 		Storage: &runtime.StorageConfig{
 			Volumes: []runtime.VolumeMount{{Name: "v", MountPath: "/v"}},
 			Tmpfs:   []runtime.TmpfsMount{{Path: "/t", Size: "1m"}},

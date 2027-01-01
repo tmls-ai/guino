@@ -65,12 +65,14 @@ POST /api/v1/sandboxes
 | `image` | string | `guino/default:latest` | Docker image |
 | `env` | object | `{}` | Environment variables |
 | `workdir` | string | `""` | Working directory |
-| `timeout` | int | `1800` | Idle expiry in seconds (30 min), refreshed by activity |
+| `timeout` | int | `1800` | Idle expiry in seconds (30 min; 24 hours with `keep`), refreshed by activity |
 | `cpu` | int | `0` | CPU in NanoCPUs (1e9 = 1 core) |
 | `memory` | int | `0` | Memory in bytes; default 0 means unlimited |
 | `pid_limit` | int | `256` | Maximum processes and threads (cgroup `pids.max`); default 0 uses `sandbox.default_pid_limit` (256). Negative values return `400`. Browser workloads (Chrome, ffmpeg) need more: one Remotion render uses about 210 threads |
 | `ports` | array | `[]` | Port mappings (`host_port: 0` for auto-assign) |
 | `storage` | object | `null` | Storage configuration (see below) |
+| `keep` | bool | `false` | Only a `DELETE` removes the sandbox (see [Kept sandboxes](../api-reference.md#kept-sandboxes)). Needs `name` |
+| `name` | string | `""` | Name of a kept sandbox, unique on the server (else `409`, `"code": "name_taken"`) |
 | `host_binds` | array | `[]` | `[{"host_path", "mount_path", "read_only"}]`, only inside `sandbox.host_bind_roots` (else `422`) |
 
 **Storage fields:**
@@ -245,7 +247,7 @@ Response: `{"success": true, "bytes_uploaded": 2048, "s3_key": "results/output.c
 
 Files in tmpfs (`/tmp`, `/home/sandbox`) are **not preserved** in snapshots. Write to non-tmpfs paths to persist across snapshots.
 
-A restored sandbox keeps the limits, timeout, tmpfs mounts and `writable_rootfs` of the original and never gets a more open network, but it does not keep its labels, ports, volumes, host binds, S3 settings or `state` target. Environment variables set at creation are part of the snapshot image. See the [API reference](../api-reference.md#restore-snapshot).
+A restored sandbox keeps the limits, timeout, tmpfs mounts and `writable_rootfs` of the original and never gets a more open network, but it does not keep its labels, ports, volumes, host binds, S3 settings, `state` target, `keep` or `name`. Environment variables set at creation are part of the snapshot image. See the [API reference](../api-reference.md#restore-snapshot).
 
 ```
 POST   /api/v1/sandboxes/{id}/snapshots              → Create snapshot
