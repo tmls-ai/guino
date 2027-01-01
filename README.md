@@ -126,7 +126,7 @@ Prefer HTTP? Use the [REST API reference](docs/api-reference.md). Command execut
 | Lifecycle | Create, list, inspect, stop and destroy sandboxes; automatic expiry |
 | Execution and files | Commands, streaming output, file read/write, directory operations and transfers |
 | Snapshots | Docker image snapshots and restore; excludes tmpfs and mounted-volume contents |
-| Storage | Persistent/shared volumes, configurable tmpfs, optional S3 import/export and hooks, optional FUSE |
+| Storage | Persistent/shared volumes, configurable tmpfs, optional S3 import/export and hooks |
 | Resource management | CPU, memory and PID limits, host pressure monitoring and throttling |
 | Operations | Embedded dashboard, API key authentication, rate limiting and TLS configuration |
 

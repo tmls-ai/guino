@@ -28,7 +28,7 @@ The CLI supports snapshot create and restore. Listing/removing snapshots is avai
 
 ## Volumes and storage
 
-Named Docker volumes survive sandbox destruction and can be mounted read/write or read-only across sandboxes. Sharing data also shares a trust boundary. Temporary files use configurable tmpfs; optional S3 import/export and hooks move data to object storage. S3 FUSE requires an explicit opt-in.
+Named Docker volumes survive sandbox destruction and can be mounted read/write or read-only across sandboxes. Sharing data also shares a trust boundary. Temporary files use configurable tmpfs; optional S3 import/export and hooks move data to object storage.
 
 Guino uses `den-` volume prefixes, the `den-net` managed network, `den.*` ownership labels and the `den.db` store name as persisted runtime identifiers. Keep these names intact when upgrading so the runtime can find its existing state and resources.
 

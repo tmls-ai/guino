@@ -50,6 +50,9 @@ var (
 	ErrRestoreKeyNotFound = errors.New("restore_key not found")
 	// ErrInvalidKeep is a create request with unusable keep settings (400).
 	ErrInvalidKeep = errors.New("invalid keep settings")
+	// ErrInvalidStorage is a create request with storage settings that are
+	// malformed, unsupported or not allowed by the server (400).
+	ErrInvalidStorage = errors.New("invalid storage config")
 	// ErrNameTaken is a create with the name of another kept sandbox (409).
 	ErrNameTaken = errors.New("a sandbox with this name exists")
 	// ErrContainerMissing is an operation on a kept sandbox whose container was
@@ -382,7 +385,11 @@ func (e *Engine) CreateSandbox(ctx context.Context, cfg runtime.SandboxConfig) (
 	tmpfsMap, err := storage.BuildTmpfsMap(cfg.Storage, e.config.DefaultTmpfs)
 	if err != nil {
 		e.decrementCount()
-		return nil, fmt.Errorf("building tmpfs config: %w", err)
+		// A broken server default is not the caller's to fix.
+		if _, derr := storage.BuildTmpfsMap(nil, e.config.DefaultTmpfs); derr != nil {
+			return nil, fmt.Errorf("sandbox.default_tmpfs: %w", derr)
+		}
+		return nil, fmt.Errorf("%w: %w", ErrInvalidStorage, err)
 	}
 	cfg.TmpfsMap = tmpfsMap
 
@@ -1483,8 +1490,12 @@ func (e *Engine) validateStorage(sc *runtime.StorageConfig) error {
 		if !e.config.AllowS3 {
 			return fmt.Errorf("S3 sync is not allowed by server policy")
 		}
-		if sc.S3.Mode == runtime.S3SyncModeFUSE && !e.config.AllowS3FUSE {
-			return fmt.Errorf("S3 FUSE mount is not allowed by server policy")
+		// Any other mode would do nothing, so a create that asks for one must not
+		// look fine. That includes "fuse": nothing mounts a bucket.
+		switch sc.S3.Mode {
+		case "", runtime.S3SyncModeHooks, runtime.S3SyncModeOnDemand:
+		default:
+			return fmt.Errorf("S3 mode %q is not supported; use %q or %q", sc.S3.Mode, runtime.S3SyncModeHooks, runtime.S3SyncModeOnDemand)
 		}
 		// Validate SyncPath
 		if sc.S3.SyncPath != "" {

@@ -85,17 +85,17 @@ POST /api/v1/sandboxes
 | `storage.tmpfs[].path` | string | Tmpfs mount path |
 | `storage.tmpfs[].size` | string | Size (e.g. `256m`, `1g`) |
 | `storage.tmpfs[].options` | string | Mount options (`rw,noexec,nosuid`) |
-| `storage.s3.mode` | string | `hooks`, `fuse`, or `on_demand` |
+| `storage.s3.mode` | string | `hooks` or `on_demand` |
 | `storage.s3.bucket` | string | S3 bucket name |
 | `storage.s3.prefix` | string | Key prefix for sync |
 | `storage.s3.sync_path` | string | Local path for hooks mode |
-| `storage.s3.mount_path` | string | Mount path for FUSE mode |
 
 **S3 sync modes:**
 
 - **`hooks`** — Auto-download on create, auto-upload on destroy
-- **`fuse`** — Mount bucket as filesystem via s3fs (requires `allow_s3_fuse: true`)
 - **`on_demand`** — Manual import/export via API endpoints
+
+Mode `fuse` (mounting the bucket) is not supported and answers `400`.
 
 > **Per-request `endpoint` and the SSRF guard.** When the operator has set
 > `s3.allow_internal_endpoint: true` (self-hosted MinIO/LAN), a per-sandbox or

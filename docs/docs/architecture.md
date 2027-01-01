@@ -93,7 +93,6 @@ File I/O uses exec-based approach instead of `CopyToContainer`/`CopyFromContaine
 | **Shared volumes** | Same volume mountable on multiple sandboxes |
 | **S3 hooks** | Auto-download on create, auto-upload on destroy |
 | **S3 on-demand** | Manual import/export via REST API |
-| **S3 FUSE** | s3fs mount inside container (requires `SYS_ADMIN` + `/dev/fuse`) |
 
 Security: path traversal protection, object size limits (100MB), SSRF protection on endpoints, credential cleanup via `defer`.
 

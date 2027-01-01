@@ -359,3 +359,40 @@ func TestSandboxHandler_Keep(t *testing.T) {
 		assert.Contains(t, w.Body.String(), `"code":"container_missing"`, c[1])
 	}
 }
+
+// Storage settings the server cannot or may not honor are the caller's to fix:
+// a 400 that names the reason, no container, and no slot taken.
+func TestSandboxHandler_Create_RefusedStorage(t *testing.T) {
+	st, err := store.NewBoltStore(filepath.Join(t.TempDir(), "test.db"))
+	require.NoError(t, err)
+	t.Cleanup(func() { st.Close() })
+	mock := enginetest.NewMockRuntime()
+	cfg := config.SandboxConfig{DefaultImage: "test:latest", MaxSandboxes: 1, AllowS3: true, AllowS3FUSE: true}
+	eng := engine.NewEngine(mock, st, cfg, config.S3Config{}, config.DefaultConfig().Resource, netpolicy.Policy{}, slog.Default())
+	h := NewSandboxHandler(eng, slog.Default())
+	create := func(h *SandboxHandler, storage string) *httptest.ResponseRecorder {
+		w := httptest.NewRecorder()
+		h.Create(w, httptest.NewRequest("POST", "/api/v1/sandboxes", strings.NewReader(`{"storage":`+storage+`}`)))
+		return w
+	}
+
+	for storage, reason := range map[string]string{
+		`{"s3":{"mode":"fuse","bucket":"b","mount_path":"/mnt/s3"}}`: "is not supported",
+		`{"s3":{"mode":"hook","bucket":"b"}}`:                        "is not supported",
+		`{"volumes":[{"name":"data","mount_path":"/data"}]}`:         "not allowed by server policy",
+		`{"tmpfs":[{"path":"/tmp","size":"lots"}]}`:                  "invalid tmpfs size",
+	} {
+		w := create(h, storage)
+		assert.Equal(t, http.StatusBadRequest, w.Code, storage)
+		assert.Contains(t, w.Body.String(), reason)
+	}
+	assert.Empty(t, mock.Created)
+
+	assert.Equal(t, http.StatusCreated, create(h, `{"s3":{"mode":"on_demand","bucket":"b"}}`).Code)
+
+	// A broken default of the server is not the caller's fault.
+	cfg.MaxSandboxes = 2
+	cfg.DefaultTmpfs = []config.TmpfsDefault{{Path: "/tmp", Size: "lots"}}
+	broken := engine.NewEngine(mock, st, cfg, config.S3Config{}, config.DefaultConfig().Resource, netpolicy.Policy{}, slog.Default())
+	assert.Equal(t, http.StatusInternalServerError, create(NewSandboxHandler(broken, slog.Default()), `{}`).Code)
+}

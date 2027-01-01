@@ -144,7 +144,7 @@ func (h *SandboxHandler) Create(w http.ResponseWriter, r *http.Request) {
 			writeJSON(w, http.StatusUnprocessableEntity, map[string]string{"error": err.Error(), "code": "restore_key_not_found"})
 			return
 		}
-		if errors.Is(err, engine.ErrInvalidState) || errors.Is(err, engine.ErrInvalidKeep) {
+		if errors.Is(err, engine.ErrInvalidState) || errors.Is(err, engine.ErrInvalidKeep) || errors.Is(err, engine.ErrInvalidStorage) {
 			writeError(w, http.StatusBadRequest, err.Error())
 			return
 		}

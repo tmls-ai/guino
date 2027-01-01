@@ -18,7 +18,7 @@ export interface TmpfsMount {
   options?: string;
 }
 
-/** S3 synchronization mode. */
+/** S3 synchronization mode. The server refuses "fuse" with 400: mounting a bucket is not supported. */
 export type S3SyncMode = "hooks" | "fuse" | "on_demand";
 
 /** S3 synchronization configuration for a sandbox. */
@@ -37,7 +37,7 @@ export interface S3SyncConfig {
   secret_key?: string;
   /** Synchronization mode. */
   mode: S3SyncMode;
-  /** FUSE mount path inside the sandbox. */
+  /** Only for the unsupported FUSE mode. */
   mount_path?: string;
   /** Local path to sync (hooks mode). */
   sync_path?: string;

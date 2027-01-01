@@ -126,11 +126,8 @@ ambiguous-numeric (`127.1`, `0x7f.1`, `2130706433`) host forms are rejected
 for the trusted endpoint rather than normalized — the endpoint must be a
 canonical dotted-quad, bracketed IPv6, or ASCII DNS name.
 
-**Out of scope.** The S3-FUSE mount path (`s3fs`, requires `SYS_ADMIN`,
-disabled by default — see Known Limitations) connects from *inside* the
-sandbox, not from Guino's client, and is **not** covered by this SSRF guard.
-Pre-signed URLs handed to a sandbox are likewise opaque to Guino and out of
-scope. These are documented limitations, not regressions.
+**Out of scope.** Pre-signed URLs handed to a sandbox are opaque to Guino and
+not covered by this SSRF guard.
 
 ### (5) Why `enable_icc=false` is sound here
 
@@ -182,8 +179,9 @@ With authentication disabled the API is for a trusted local machine only. Reques
 that change something are refused when a browser sends them for a page of a site that
 is not in `server.allowed_origins`; requests to a sandbox's own app through the proxy
 route are not checked. There is no `Host` check, so a page can still get
-through by DNS rebinding. Enable `auth.enabled`
-whenever a browser on the same machine visits untrusted sites. The sandbox proxy
+through by DNS rebinding. A page that a sandbox serves through the proxy has the
+same origin as the API, so its scripts can call the API too. Enable `auth.enabled`
+whenever a browser on the same machine visits untrusted sites or opens such a page. The sandbox proxy
 checks `Origin` on WebSocket upgrades. Proxy requests that fail authentication are
 rate limited at the control-plane rate.
 
@@ -228,7 +226,6 @@ platform fact consulted anywhere else, and it relaxes no other control.
 ## Known Limitations
 
 - Container isolation relies on Docker and the host kernel; stronger isolation requires a separate architecture and validation
-- S3 FUSE mount requires `SYS_ADMIN` capability — disabled by default
 - Authentication is disabled by default for local development convenience
 - **`internal` is NOT a network boundary**: a sandbox still reaches the bridge gateway, the embedded DNS resolver (`127.0.0.11`) and any host service bound to `0.0.0.0`. `network_mode=none` disables external networking (container loopback remains); shared-kernel risks remain. Egress filtering for `internal` is a tracked follow-up, not in v1
 - **Docker-out-of-Docker (DooD) port access is unsupported**: when guino's Docker client targets a remote or socket-proxied daemon (`tcp://`, `ssh://`, `socat`/`ssh -L`/docker-context/bind-mounted sibling socket), `127.0.0.1` port bindings land on the *daemon* host, not the guino host. The same proxied-socket topology also **voids** the `platform_override` co-residency attestation and re-exposes the unauthenticated control plane
