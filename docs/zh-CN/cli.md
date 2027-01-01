@@ -35,7 +35,7 @@ guino serve
 guino serve --config production.yaml
 ```
 
-按 `Ctrl+C` 优雅关闭（销毁运行中的沙箱，但保留 `keep` 沙箱和带 `state` 的沙箱）。
+按 `Ctrl+C` 优雅关闭（销毁所有沙箱，但保留 `keep` 沙箱和带 `state` 的沙箱）。
 
 ---
 

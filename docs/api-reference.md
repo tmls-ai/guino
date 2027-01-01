@@ -217,7 +217,7 @@ Response `200 OK`:
 {"status": "running"}
 ```
 
-Errors: `404` sandbox not found, `409` draining or archiving, `503` memory pressure
+Errors: `404` sandbox not found, `409` draining, archiving, busy with another call, or its container is gone (`"code": "container_missing"`), `503` memory pressure
 
 ### Destroy Sandbox
 
