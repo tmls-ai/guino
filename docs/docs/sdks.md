@@ -181,6 +181,7 @@ A command out of time keeps running unless you ask for it to be ended: `KillOnTi
 | `invalid_input` | `400`, `422` | The request is wrong, or a host bind was refused |
 | `not_found` | `404` | No such sandbox, snapshot, session or file |
 | `not_running` | `409` | The sandbox is not running |
+| `upload_failed` | `502` | A stop with S3 mode `hooks`: the files were not uploaded, the sandbox was not stopped |
 | `container_missing` | `409` | The container of a kept sandbox is gone |
 | `busy` | `409` | Another operation on the sandbox is running; try again |
 | `archiving` | `409` | The sandbox is being archived and will not run again |

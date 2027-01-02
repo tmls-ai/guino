@@ -38,3 +38,16 @@ func TestLsErrorClassification(t *testing.T) {
 		t.Errorf("a permission error must not become a 404: %v", err)
 	}
 }
+
+func TestUnreadable_OnlyWhenTheCommandSaidSo(t *testing.T) {
+	for exit, unreadable := range map[int]bool{1: true, 2: true, 126: false, 137: false} {
+		r := fakeExec{exit: exit}.runtime(t)
+		_, readErr := r.ReadFile(t.Context(), "abc", "/f")
+		_, listErr := r.ListDir(t.Context(), "abc", "/d")
+		for _, err := range []error{readErr, listErr} {
+			if err == nil || errors.Is(err, runtime.ErrUnreadable) != unreadable {
+				t.Errorf("exit %d: unreadable should be %v: %v", exit, unreadable, err)
+			}
+		}
+	}
+}

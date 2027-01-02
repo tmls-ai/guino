@@ -18,6 +18,10 @@ import (
 	"github.com/tmls-ai/guino/internal/runtime"
 )
 
+// From this exit code on, the command did not start or a signal ended it, for
+// example for want of memory. That says nothing about the file.
+const notRun = 126
+
 // catError classifies a failed `cat` or `head`. It says "No such file or directory" for a
 // missing path and something else for an unreadable one; only the first is a
 // 404, and it is the common case by far.
@@ -28,7 +32,7 @@ func catError(path, id, stderr string) error {
 	if strings.Contains(stderr, "Is a directory") {
 		return fmt.Errorf("%s in %s: %w", path, id, runtime.ErrIsDirectory)
 	}
-	return fmt.Errorf("reading file %s in %s: %s", path, id, stderr)
+	return fmt.Errorf("reading file %s in %s: %w: %s", path, id, runtime.ErrUnreadable, stderr)
 }
 
 // lsError is catError for a failed `ls`: a missing directory is a 404 too.
@@ -36,7 +40,7 @@ func lsError(path, id, stderr string) error {
 	if strings.Contains(stderr, "No such file or directory") {
 		return fmt.Errorf("%s in %s: %w", path, id, runtime.ErrFileNotFound)
 	}
-	return fmt.Errorf("listing dir %s in %s: %s", path, id, stderr)
+	return fmt.Errorf("listing dir %s in %s: %w: %s", path, id, runtime.ErrUnreadable, stderr)
 }
 
 // ReadFile reads a file of at most maxReadFileSize from the container.
@@ -52,13 +56,16 @@ func (r *DockerRuntime) ReadFile(ctx context.Context, id string, path string) ([
 		return nil, fmt.Errorf("reading file %s in %s: %w", path, id, err)
 	}
 	if out.exitCode != 0 {
+		if out.exitCode >= notRun {
+			return nil, fmt.Errorf("reading file %s in %s: exit %d: %s", path, id, out.exitCode, out.stderr.String())
+		}
 		return nil, catError(path, id, out.stderr.String())
 	}
 	if out.cut {
 		return nil, fmt.Errorf("reading file %s in %s: the end did not arrive in time", path, id)
 	}
 	if out.truncated || out.stdout.Len() > maxReadFileSize {
-		return nil, fmt.Errorf("file too large: more than %d bytes", maxReadFileSize)
+		return nil, fmt.Errorf("%w: file too large: more than %d bytes", runtime.ErrUnreadable, maxReadFileSize)
 	}
 
 	return out.stdout.Bytes(), nil
@@ -133,6 +140,9 @@ func (r *DockerRuntime) ListDir(ctx context.Context, id string, path string) ([]
 		return nil, fmt.Errorf("listing dir %s in %s: %w", path, id, err)
 	}
 	if out.exitCode != 0 {
+		if out.exitCode >= notRun {
+			return nil, fmt.Errorf("listing dir %s in %s: exit %d: %s", path, id, out.exitCode, out.stderr.String())
+		}
 		return nil, lsError(path, id, out.stderr.String())
 	}
 
@@ -152,6 +162,9 @@ func (r *DockerRuntime) Stat(ctx context.Context, id string, path string) (*runt
 	})
 	if err != nil {
 		return nil, fmt.Errorf("stat %s in %s: %w", path, id, err)
+	}
+	if strings.Contains(result.Stderr, "No such file or directory") {
+		return nil, fmt.Errorf("%s in %s: %w", path, id, runtime.ErrFileNotFound)
 	}
 	if result.ExitCode != 0 {
 		return nil, fmt.Errorf("stat %s in %s: %s", path, id, strings.TrimSpace(result.Stderr))

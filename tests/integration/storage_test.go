@@ -13,6 +13,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/docker/docker/client"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -334,6 +335,12 @@ func TestIntegration_S3Export(t *testing.T) {
 }
 
 func TestIntegration_S3Hooks(t *testing.T) {
+	t.Run("destroy", func(t *testing.T) { testS3Hooks(t, false) })
+	// The home is in memory, so its files are gone once the sandbox stopped.
+	t.Run("stop, then destroy", func(t *testing.T) { testS3Hooks(t, true) })
+}
+
+func testS3Hooks(t *testing.T, stopFirst bool) {
 	eng := newIntegrationEngine(t)
 	ctx := context.Background()
 
@@ -368,6 +375,22 @@ func TestIntegration_S3Hooks(t *testing.T) {
 	content := []byte("Guino cleanup uploaded this file")
 	outputName := "hook-output-" + sb.ID + ".txt"
 	require.NoError(t, eng.WriteFile(ctx, sb.ID, "/home/sandbox/"+outputName, content))
+	if stopFirst {
+		// A pipe that nobody writes to must not hold up the upload.
+		_, err := eng.Exec(ctx, sb.ID, runtime.ExecOpts{Cmd: []string{"mkfifo", "/home/sandbox/pipe"}})
+		require.NoError(t, err)
+
+		cli, err := client.NewClientWithOpts(client.FromEnv, client.WithAPIVersionNegotiation())
+		require.NoError(t, err)
+		defer cli.Close()
+		name := docker.ContainerName(sb.ID)
+		require.NoError(t, cli.ContainerPause(ctx, name))
+		require.ErrorIs(t, eng.StopSandbox(ctx, sb.ID), engine.ErrNotUploaded, "nothing can be read from a paused container")
+		require.NoError(t, cli.ContainerUnpause(ctx, name))
+
+		require.NoError(t, eng.StopSandbox(ctx, sb.ID))
+		require.NoError(t, eng.StopSandbox(ctx, sb.ID), "a stopped one has nothing to upload")
+	}
 	require.NoError(t, eng.DestroySandbox(ctx, sb.ID))
 	creds, err := storage.ResolveS3Credentials(sb.Config.Storage.S3, s3Cfg)
 	require.NoError(t, err)
@@ -379,6 +402,21 @@ func TestIntegration_S3Hooks(t *testing.T) {
 	uploaded, err := io.ReadAll(body)
 	require.NoError(t, err)
 	assert.Equal(t, content, uploaded)
+}
+
+// A sync path that does not exist has no files, so it does not hold up a stop.
+func TestIntegration_S3HooksStopWithoutTheFolder(t *testing.T) {
+	eng := newIntegrationEngine(t)
+	ctx := context.Background()
+	s3Cfg := getTestS3Config()
+	sb, err := eng.CreateSandbox(ctx, runtime.SandboxConfig{Storage: &runtime.StorageConfig{S3: &runtime.S3SyncConfig{
+		Endpoint: s3Cfg.Endpoint, Bucket: "test-bucket", Prefix: "no-such-prefix/",
+		AccessKey: s3Cfg.AccessKey, SecretKey: s3Cfg.SecretKey,
+		Mode: runtime.S3SyncModeHooks, SyncPath: "/tmp/no-such-folder",
+	}}})
+	require.NoError(t, err)
+	require.NoError(t, eng.StopSandbox(ctx, sb.ID))
+	require.NoError(t, eng.DestroySandbox(ctx, sb.ID))
 }
 
 // endpointResolvesInternal reports whether the test MinIO endpoint resolves to

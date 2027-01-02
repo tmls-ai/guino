@@ -55,6 +55,9 @@ var (
 	ErrInvalidStorage = errors.New("invalid storage config")
 	// ErrNameTaken is a create with the name of another kept sandbox (409).
 	ErrNameTaken = errors.New("a sandbox with this name exists")
+	// ErrNotUploaded is a stop that would lose files of S3 mode hooks: their
+	// upload failed, so the sandbox was not stopped (502).
+	ErrNotUploaded = errors.New("files were not uploaded to S3, so the sandbox was not stopped; try again, or delete it and lose them")
 	// ErrContainerMissing is an operation on a kept sandbox whose container was
 	// removed behind Guino's back. It wraps ErrNotRunning (409).
 	ErrContainerMissing = fmt.Errorf("%w: its container is gone, and its files with it; delete the sandbox to free its name", ErrNotRunning)
@@ -511,7 +514,9 @@ func (e *Engine) ListSandboxes() []*Sandbox {
 
 // StopSandbox stops a sandbox without removing it. Refused (409) while an
 // archive owns the sandbox; claimed for the call, so an archive cannot start
-// in between and be undone by the status set afterwards.
+// in between and be undone by the status set afterwards. With S3 mode hooks it
+// uploads the files first: nothing can read them from a stopped container, and
+// a folder in memory is empty after the stop.
 func (e *Engine) StopSandbox(ctx context.Context, id string) error {
 	sandbox, err := e.GetSandbox(id)
 	if err != nil {
@@ -521,6 +526,25 @@ func (e *Engine) StopSandbox(ctx context.Context, id string) error {
 		return err
 	}
 	defer sandbox.release()
+
+	if usesS3Hooks(sandbox) {
+		uploadErr := e.s3HookCleanup(ctx, id, sandbox.Config.Storage.S3)
+		// The upload may have outlived ctx.
+		var cancel context.CancelFunc
+		ctx, cancel = context.WithTimeout(context.WithoutCancel(ctx), discardTimeout)
+		defer cancel()
+		if uploadErr != nil {
+			// Only a container that has ended has nothing more to lose by a stop.
+			// A paused one refuses the upload too.
+			info, err := e.runtime.Info(ctx, id)
+			ended := errors.Is(err, runtime.ErrContainerNotFound) ||
+				err == nil && info.Status != runtime.StatusRunning && !info.Paused
+			e.logger.Warn("files were not uploaded before a stop", "id", id, "already_ended", ended, "error", uploadErr)
+			if !ended {
+				return ErrNotUploaded
+			}
+		}
+	}
 
 	if err := e.runtime.Stop(ctx, id, 2*time.Second); err != nil {
 		return fmt.Errorf("stopping sandbox: %w", e.checkMissing(ctx, sandbox, err))
@@ -592,6 +616,10 @@ func (e *Engine) Info(ctx context.Context, id string) (*runtime.SandboxInfo, err
 	return info, err
 }
 
+func usesS3Hooks(sb *Sandbox) bool {
+	return sb.Config.Storage != nil && sb.Config.Storage.S3 != nil && sb.Config.Storage.S3.Mode == runtime.S3SyncModeHooks
+}
+
 // DestroySandbox stops and removes a sandbox.
 func (e *Engine) DestroySandbox(ctx context.Context, id string) error {
 	sb, err := e.GetSandbox(id)
@@ -612,8 +640,11 @@ func (e *Engine) DestroySandbox(ctx context.Context, id string) error {
 	e.sandboxes.Delete(id)
 
 	// S3 hooks: upload files before stopping container (needs running container to read files)
-	if sb.Config.Storage != nil && sb.Config.Storage.S3 != nil && sb.Config.Storage.S3.Mode == runtime.S3SyncModeHooks {
-		if err := e.s3HookCleanup(ctx, id, sb.Config.Storage.S3); err != nil {
+	if usesS3Hooks(sb) {
+		err := e.s3HookCleanup(ctx, id, sb.Config.Storage.S3)
+		if errors.Is(err, runtime.ErrContainerNotRunning) {
+			e.logger.Warn("nothing uploaded on destroy, the sandbox was not running; only a stop through Guino uploads the files before", "id", id)
+		} else if err != nil {
 			e.logger.Warn("s3 hook cleanup failed", "id", id, "error", err)
 		}
 		// The upload may have outlived ctx. Without time of its own the remove
@@ -874,7 +905,7 @@ func validateKeep(cfg *runtime.SandboxConfig) error {
 	case cfg.Keep && !keepName.MatchString(cfg.Name):
 		return fmt.Errorf("%w: keep needs a name of 1 to 63 letters, digits, dots, dashes and underscores that starts with a letter or digit", ErrInvalidKeep)
 	case cfg.Keep && cfg.Storage != nil && cfg.Storage.S3 != nil && cfg.Storage.S3.Mode == runtime.S3SyncModeHooks:
-		return fmt.Errorf("%w: keep and S3 mode hooks exclude each other, since a stop would lose files that are uploaded only on destroy", ErrInvalidKeep)
+		return fmt.Errorf("%w: keep and S3 mode hooks exclude each other, since an idle stop must not wait for S3", ErrInvalidKeep)
 	case cfg.Keep && cfg.State != nil:
 		return fmt.Errorf("%w: keep and state exclude each other, since an archived sandbox is removed", ErrInvalidKeep)
 	}
@@ -1520,26 +1551,63 @@ func (e *Engine) s3HookCleanup(_ context.Context, id string, s3Cfg *runtime.S3Sy
 
 const maxUploadDepth = 20
 
-// s3UploadDir recursively uploads all files in a directory to S3.
+// listForUpload is ListDir for a folder in use: ls also says "no such file" when
+// an entry goes away while it runs. A folder that is gone has no files.
+func (e *Engine) listForUpload(ctx context.Context, id, dir string) ([]runtime.FileInfo, error) {
+	var err error
+	for range 3 {
+		var files []runtime.FileInfo
+		files, err = e.runtime.ListDir(ctx, id, dir)
+		if !errors.Is(err, runtime.ErrFileNotFound) {
+			return files, err
+		}
+		if _, serr := e.runtime.Stat(ctx, id, dir); errors.Is(serr, runtime.ErrFileNotFound) {
+			return nil, nil
+		}
+	}
+	// %v: the folder is there, so this must not count as notUploadable.
+	return nil, fmt.Errorf("it keeps changing: %v", err)
+}
+
+// notUploadable reports an error that a retry gives again: the file is gone,
+// not a file, unreadable or too large.
+func notUploadable(err error) bool {
+	return errors.Is(err, runtime.ErrFileNotFound) || errors.Is(err, runtime.ErrIsDirectory) || errors.Is(err, runtime.ErrUnreadable)
+}
+
+// s3UploadDir recursively uploads all files in a directory to S3. What is
+// notUploadable is logged and skipped. Anything else that kept a file from S3,
+// the end of ctx included, is an error, after the rest was tried.
 func (e *Engine) s3UploadDir(ctx context.Context, id string, client *storage.S3Client, bucket, prefix, basePath, dirPath string, depth int) error {
 	if depth > maxUploadDepth {
-		return fmt.Errorf("maximum directory depth %d exceeded at %s", maxUploadDepth, dirPath)
+		return fmt.Errorf("%w: maximum directory depth %d exceeded at %s", runtime.ErrUnreadable, maxUploadDepth, dirPath)
 	}
-	files, err := e.runtime.ListDir(ctx, id, dirPath)
+	files, err := e.listForUpload(ctx, id, dirPath)
 	if err != nil {
 		return fmt.Errorf("listing %s: %w", dirPath, err)
 	}
 
+	var failed error
 	for _, f := range files {
 		if f.IsDir {
-			if err := e.s3UploadDir(ctx, id, client, bucket, prefix, basePath, f.Path, depth+1); err != nil {
+			err := e.s3UploadDir(ctx, id, client, bucket, prefix, basePath, f.Path, depth+1)
+			if err != nil && !notUploadable(err) {
+				failed = err
+			}
+			if err != nil {
 				e.logger.Warn("s3 hook: failed to upload directory", "path", f.Path, "error", err)
 			}
 			continue
 		}
+		if f.Mode != "" && strings.ContainsRune("pscb", rune(f.Mode[0])) {
+			continue // a pipe, socket or device: reading one may never end
+		}
 		data, err := e.runtime.ReadFile(ctx, id, f.Path)
 		if err != nil {
 			e.logger.Warn("s3 hook: failed to read file for upload", "path", f.Path, "error", err)
+			if !notUploadable(err) {
+				failed = fmt.Errorf("reading %s: %w", f.Path, err)
+			}
 			continue
 		}
 		if int64(len(data)) > maxS3ObjectSize {
@@ -1559,9 +1627,10 @@ func (e *Engine) s3UploadDir(ctx context.Context, id string, client *storage.S3C
 		}
 		if err := client.Upload(ctx, bucket, key, bytes.NewReader(data), int64(len(data))); err != nil {
 			e.logger.Warn("s3 hook: failed to upload file", "key", key, "error", err)
+			failed = fmt.Errorf("uploading %s: %w", key, err)
 		}
 	}
-	return nil
+	return failed
 }
 
 func (e *Engine) validateStorage(sc *runtime.StorageConfig) error {

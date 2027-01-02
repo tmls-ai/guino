@@ -35,7 +35,7 @@ runtime:
   allow_unsafe_bind: false       # dangerous last-resort; disables bind guard
   platform_override: ""          # "" or "linux-native-docker-co-resident"
   egress_profile: "open"         # open | desktop (see "Egress profile" below)
-  oci_runtime: ""                # e.g. "runsc" (gVisor); needs egress_profile "desktop"
+  oci_runtime: ""                # e.g. "runsc" (gVisor, registered with --overlay2=none or snapshots and archives miss files); needs egress_profile "desktop"
   sandbox_dns: []                # IPv4 DNS servers for every sandbox; empty keeps Docker's
 
 sandbox:

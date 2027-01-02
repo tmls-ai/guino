@@ -141,7 +141,7 @@ Response `201 Created`:
 
 **S3 sync modes:**
 
-- **`hooks`** — On sandbox create: download all objects under `prefix` to `sync_path`. On sandbox destroy: upload `sync_path` contents back to S3. A link to a file is uploaded as the file it points to, also when that lies outside `sync_path`.
+- **`hooks`** — On sandbox create: download all objects under `prefix` to `sync_path`. Before a stop and on sandbox destroy: upload `sync_path` contents back to S3. A stop whose upload fails answers `502` and does not stop the sandbox; a destroy removes it anyway and logs the failure. Files over 100 MB, files that cannot be read, pipes, sockets and folders more than 20 levels deep are skipped. When the program of the sandbox ends by itself, nothing is uploaded. An upload may take up to 5 minutes, and a stop that needs more is refused each time: keep large folders out of `sync_path`. Give your client that time, and write nothing to `sync_path` meanwhile: a file written after its folder was listed is not uploaded. Keys given in the request are not stored, so after a restart of Guino the upload uses the keys of the server. A link to a file is uploaded as the file it points to, also when that lies outside `sync_path`.
 - **`on_demand`** — No automatic sync. Use the S3 Import/Export API endpoints manually.
 
 Mode `fuse` (mounting the bucket) is not supported and answers `400`.
@@ -204,7 +204,7 @@ Response `200 OK`:
 {"status": "stopped"}
 ```
 
-Error: `404` — Sandbox not found
+Errors: `404` if the sandbox does not exist, `502` if S3 mode `hooks` could not upload its files (the sandbox was not stopped)
 
 ### Start Sandbox
 
@@ -881,6 +881,7 @@ Some errors also carry a `code`, a short stable name for a program to act on; th
 | `invalid_input` | `400`, `422` | The request is wrong, or a host bind was refused |
 | `not_found` | `404` | No such sandbox, snapshot, session or file |
 | `not_running` | `409` | The sandbox is not running |
+| `upload_failed` | `502` | A stop with S3 mode `hooks`: the files were not uploaded, the sandbox was not stopped |
 | `container_missing` | `409` | The container of a kept sandbox is gone |
 | `busy` | `409` | Another operation on the sandbox is running; try again |
 | `archiving` | `409` | The sandbox is being archived and will not run again |
