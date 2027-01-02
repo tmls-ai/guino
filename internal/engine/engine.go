@@ -1179,7 +1179,24 @@ func (e *Engine) shutdown(owned func(id string) bool) {
 			}(sb.ID)
 		}
 		wg.Wait()
+		e.waitForReaper(shutdownWait)
 	})
+}
+
+// waitForReaper waits, at most limit, for the reaper's work under way. A
+// sandbox it is destroying is no longer listed, so Shutdown does not see it;
+// without the wait the process could end and leave its container running.
+// Taking the workers' places also keeps a last pass from starting new work.
+func (e *Engine) waitForReaper(limit time.Duration) {
+	timeout := time.After(limit)
+	for range reapWorkers {
+		select {
+		case e.reapSem <- struct{}{}:
+		case <-timeout:
+			e.logger.Warn("shutdown did not wait for the cleanup under way, the next start finishes it")
+			return
+		}
+	}
 }
 
 // waitForCreates waits, at most limit, for the creates that were let in before

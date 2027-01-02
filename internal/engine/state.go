@@ -31,7 +31,8 @@ const discardTimeout = 30 * time.Second
 // createTimeout bounds making a container, which goes on without its caller.
 const createTimeout = 2 * time.Minute
 
-// shutdownWait bounds how long Shutdown waits for creates under way.
+// shutdownWait bounds how long Shutdown waits for creates under way, and then
+// for the reaper.
 const shutdownWait = 5 * time.Second
 
 // defaultStateMaxBytes caps one archive when the config leaves it unset.
