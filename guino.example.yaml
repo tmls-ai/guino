@@ -91,8 +91,8 @@ sandbox:
   default_image: "guino/default:latest"
   default_timeout: "30m"
   max_sandboxes: 100
-  default_cpu: 1000000000 # 1 core (in NanoCPUs)
-  default_memory: 536870912 # 512MB
+  default_cpu: 1000000000 # 1 core (in NanoCPUs); without it 2 cores, 0 = no limit
+  default_memory: 536870912 # 512MB; without it 2 GiB, 0 = no limit
   default_pid_limit: 256
   allow_volumes: true
   allow_shared_volumes: true

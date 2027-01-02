@@ -4,7 +4,7 @@ Configuration merges in order: **defaults → YAML file → legacy `DEN_*` varia
 
 An explicit `--config` selects a file. Without it, `guino.yaml` in the working directory is preferred, with deprecated `den.yaml` fallback through Guino 0.1.x. New environment names take precedence even when explicitly empty. Legacy use emits a warning to stderr.
 
-The YAML below is a configuration reference with example limits, not a ready-to-run deployment: `0.0.0.0`, auth off and `internal` networking are refused by the bind guard. The defaults are `server.host: 127.0.0.1` and `default_network_mode: none`. Use the [quickstart](quick-start.md) for a working local setup. Runtime defaults are `guino/default:latest`, 100 sandboxes, and CPU/memory limits of 0 (unlimited). Build the default image locally or choose an available image.
+The YAML below is a configuration reference with example limits, not a ready-to-run deployment: `0.0.0.0`, auth off and `internal` networking are refused by the bind guard. The defaults are `server.host: 127.0.0.1` and `default_network_mode: none`. Use the [quickstart](quick-start.md) for a working local setup. Runtime defaults are `guino/default:latest`, 100 sandboxes, and limits of 2 CPUs (1 on a host with one) and 2 GiB of memory per sandbox. See [Changing the limits](resources.md#changing-the-limits). Build the default image locally or choose an available image.
 
 Persisted names `den.db` and `den-net` identify the runtime's state and managed network. Preserve them when upgrading so existing resources remain discoverable.
 
@@ -42,8 +42,8 @@ sandbox:
   default_image: "guino/default:latest"
   default_timeout: "30m"
   max_sandboxes: 100
-  default_cpu: 1000000000        # NanoCPUs (1e9 = 1 core)
-  default_memory: 536870912      # bytes (512MB)
+  default_cpu: 1000000000        # NanoCPUs (1e9 = 1 core); 0 = no limit
+  default_memory: 536870912      # bytes (512MB); 0 = no limit
   default_pid_limit: 256
   allow_volumes: true
   allow_shared_volumes: true

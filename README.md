@@ -145,7 +145,7 @@ Prefer HTTP? Use the [REST API reference](docs/api-reference.md). Command execut
 
 Guino is designed for local development and self-hosted environments with a trusted operator. Containers share the Docker host's kernel and do not provide a universal security boundary for mutually hostile tenants. Access to the Docker socket grants host-level container control.
 
-By default, sandboxes have a read-only root filesystem, writable tmpfs/explicit mounts, `no-new-privileges` and a PID limit of 256. The runtime drops all Linux capabilities, then adds back `NET_BIND_SERVICE`, `CHOWN`, `SETUID`, `SETGID`, `DAC_OVERRIDE` and `FOWNER`. CPU and memory are **unlimited unless configured**; the quickstart sets both explicitly.
+By default, sandboxes have a read-only root filesystem, writable tmpfs/explicit mounts, `no-new-privileges` and a PID limit of 256. The runtime drops all Linux capabilities, then adds back `NET_BIND_SERVICE`, `CHOWN`, `SETUID`, `SETGID`, `DAC_OVERRIDE` and `FOWNER`. A sandbox gets **2 CPUs and 2 GiB of memory** unless configured; the quickstart sets lower limits. See [Changing the limits](docs/docs/resources.md#changing-the-limits).
 
 The default network mode `none` disables external networking while retaining container loopback. The `internal` mode can still reach the bridge gateway, embedded DNS and host services. Bridge mode requires an explicit opt-in and permits unfiltered egress. Networking settings do not eliminate shared-kernel or shared-volume risks.
 

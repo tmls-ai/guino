@@ -79,8 +79,8 @@ Request body:
 | `env` | object | `{}` | Environment variables |
 | `workdir` | string | `""` | Working directory |
 | `timeout` | int | `1800` | Idle expiry in seconds (default 30 min). Exec, file, session and proxy activity pushes `expires_at` out again, and an open exec stream or proxied connection keeps the sandbox alive. This is not a hard lifetime cap: a sandbox in continuous use does not expire |
-| `cpu` | int | `0` | CPU limit in NanoCPUs (1 core = 1e9) |
-| `memory` | int | `0` | Memory limit in bytes; default 0 means unlimited |
+| `cpu` | int | `0` | CPU limit in NanoCPUs (1 core = 1e9); `0` uses `sandbox.default_cpu` (2 cores) |
+| `memory` | int | `0` | Memory limit in bytes; `0` uses `sandbox.default_memory` (2 GiB) |
 | `pid_limit` | int | `256` | Maximum processes and threads (cgroup `pids.max`); default 0 uses `sandbox.default_pid_limit` (256). Negative values return `400`. Browser workloads (Chrome, ffmpeg) need more: one Remotion render uses about 210 threads |
 | `ports` | array | `[]` | Port mappings; both ports are 1 to 65535 |
 | `storage` | object | `null` | Storage configuration (see below) |
@@ -701,7 +701,7 @@ Creates a new sandbox from the snapshot image.
 
 The new sandbox keeps the CPU, memory and PID limits, timeout, tmpfs mounts, working directory and `writable_rootfs` of the original; where the original had none, the server defaults apply. It gets the server's default network mode, or no network if the original had none or the default has become more open since. Guino labels, published ports, volumes, host binds, S3 settings, the `state` target, `keep` and `name` are not carried over. (Docker itself still shows the labels of the original on the new container, because a committed image keeps them.)
 
-A snapshot without stored settings (taken by a version before this was recorded) is restored without network and with the server defaults for the rest, which set no CPU or memory limit unless configured. To choose other settings, create a sandbox with `"image": "den/snapshot:<snapshot id>"`.
+A snapshot without stored settings (taken by a version before this was recorded) is restored without network and with the server defaults for the rest, which limit it to 2 CPUs and 2 GiB unless you configure others. To choose other settings, create a sandbox with `"image": "den/snapshot:<snapshot id>"`.
 
 > **Note:** Environment variables set at creation are part of the snapshot image and are present in the restored sandbox. Treat a snapshot as you treat the secrets its sandbox was given, and delete it when it is no longer needed.
 

@@ -25,6 +25,8 @@ func TestDefaultConfig(t *testing.T) {
 	assert.Equal(t, "guino/default:latest", cfg.Sandbox.DefaultImage)
 	assert.Equal(t, 30*time.Minute, cfg.Sandbox.DefaultTimeout)
 	assert.Equal(t, 100, cfg.Sandbox.MaxSandboxes)
+	assert.Equal(t, int64(2<<30), cfg.Sandbox.DefaultMemory)
+	assert.Positive(t, cfg.Sandbox.DefaultCPU)
 	assert.Equal(t, "den.db", cfg.Store.Path)
 	assert.Equal(t, false, cfg.Auth.Enabled)
 	assert.Equal(t, "info", cfg.Log.Level)
@@ -248,6 +250,30 @@ func TestExampleHasOnlyKnownSettings(t *testing.T) {
 	k := koanf.New(".")
 	require.NoError(t, k.Load(file.Provider("../../guino.example.yaml"), yaml.Parser()))
 	assert.Empty(t, unknownSettings(k))
+}
+
+func TestDefaultCPU(t *testing.T) {
+	assert.Equal(t, int64(1_000_000_000), defaultCPU(1))
+	assert.Equal(t, int64(2_000_000_000), defaultCPU(2))
+	assert.Equal(t, int64(2_000_000_000), defaultCPU(32))
+}
+
+// Zero is a choice, not a missing value: it must survive the defaults.
+func TestLoad_ZeroLimitsMeanNone(t *testing.T) {
+	t.Chdir(t.TempDir())
+	require.NoError(t, os.WriteFile("guino.yaml", []byte("sandbox:\n  default_cpu: 0\n  default_memory: 0\n"), 0o600))
+	cfg, err := Load("")
+	require.NoError(t, err)
+	assert.Zero(t, cfg.Sandbox.DefaultCPU)
+	assert.Zero(t, cfg.Sandbox.DefaultMemory)
+
+	require.NoError(t, os.Remove("guino.yaml"))
+	t.Setenv("GUINO_SANDBOX__DEFAULT_CPU", "0")
+	t.Setenv("GUINO_SANDBOX__DEFAULT_MEMORY", "0")
+	cfg, err = Load("")
+	require.NoError(t, err)
+	assert.Zero(t, cfg.Sandbox.DefaultCPU)
+	assert.Zero(t, cfg.Sandbox.DefaultMemory)
 }
 
 func TestDefaultsNotice(t *testing.T) {

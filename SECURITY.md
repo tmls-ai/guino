@@ -23,7 +23,7 @@ The runtime applies the following controls:
 - **Capabilities**: `ALL` dropped; `NET_BIND_SERVICE`, `CHOWN`, `SETUID`, `SETGID`, `DAC_OVERRIDE` and `FOWNER` added back
 - **Read-only root filesystem by default**: tmpfs and explicit volumes are writable; a writable-root option changes this posture
 - **PID limits**: Default 256 processes per container
-- **CPU/memory**: Hard limits default to `0` (unlimited); configure explicit limits. Pressure monitoring is not an OOM guarantee
+- **CPU/memory**: A sandbox gets 2 CPUs and 2 GiB unless configured; `0` in the server settings means no limit. Pressure monitoring is not an OOM guarantee
 - **No new privileges**: `no-new-privileges` security option
 - **Network posture**: `network_mode` ∈ `none` (default) / `internal` / `bridge`. **`none` disables external networking (container loopback remains)**; `internal` still reaches the bridge gateway, embedded DNS and host `0.0.0.0` services (see Known Limitations)
 - **Port binding**: published only in `bridge` mode, bound to `127.0.0.1`; fixed at creation (no runtime add/remove, `501`)

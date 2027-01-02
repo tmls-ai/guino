@@ -8,7 +8,7 @@ Guino is for local development and self-hosted deployments with a trusted operat
 - Root filesystems are read-only by default; writable tmpfs, volumes and explicit writable-root options change that surface.
 - `no-new-privileges` and a default PID limit of 256 are applied.
 - Container logs are limited and a nearly full disk refuses new sandboxes, but there is no disk limit per sandbox. See [Logs and Disk Space](configuration.md#logs-and-disk-space).
-- CPU and memory hard limits default to zero (unlimited); set explicit limits for your workload.
+- A sandbox gets 2 CPUs and 2 GiB of memory unless the request or the server sets other limits. Many sandboxes together can still use all of the host; choose limits for your workload.
 - File operations validate paths. The S3 client rejects internal targets by default and pins endpoint addresses against DNS rebinding.
 
 ## Trust and networking
