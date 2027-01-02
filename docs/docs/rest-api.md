@@ -31,7 +31,7 @@ POST /api/v1/sandboxes
 
 ```json
 {
-  "image": "ubuntu:22.04",
+  "image": "ubuntu:24.04",
   "env": {"MY_VAR": "value"},
   "workdir": "/home/sandbox",
   "timeout": 1800,
@@ -111,7 +111,7 @@ Response `201`:
 ```json
 {
   "id": "d6jcj6a9qf76oti2r2sg",
-  "image": "ubuntu:22.04",
+  "image": "ubuntu:24.04",
   "status": "running",
   "created_at": "2026-03-03T11:44:25.809Z",
   "expires_at": "2026-03-03T12:14:25.809Z"
@@ -387,7 +387,7 @@ Response:
 | `host.memory_free` | int | Available host memory in bytes |
 | `host.cpu_cores` | int | Number of CPU cores |
 | `sandboxes.active` | int | Currently running sandboxes |
-| `sandboxes.total` | int | Maximum allowed sandboxes |
+| `sandboxes.total` | int | Sandboxes that exist, stopped ones too |
 | `pressure.level` | string | Current pressure level: `normal`, `warning`, `high`, `critical`, `emergency` |
 | `pressure.score` | float | Memory usage ratio (0.0 - 1.0) |
 | `pressure.can_create` | bool | Whether new sandboxes can be created at current pressure |
