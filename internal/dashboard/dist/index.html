@@ -245,6 +245,7 @@
 
     function createSandbox() {
       const image = prompt('Image (leave empty for default):', '');
+      if (image === null) return;
       act('create a sandbox', '/sandboxes', {
         method: 'POST',
         body: JSON.stringify({ image: image || undefined }),
