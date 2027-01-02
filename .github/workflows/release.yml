@@ -21,6 +21,9 @@ jobs:
     # Keep disabled during history import. Legacy tags must never publish Guino.
     if: vars.GUINO_RELEASES_ENABLED == 'true'
     runs-on: ubuntu-latest
+    outputs:
+      npm: ${{ steps.sdk.outputs.npm }}
+      pypi: ${{ steps.sdk.outputs.pypi }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -29,14 +32,28 @@ jobs:
       - name: Verify tag and package identities
         env:
           RELEASE_TAG: ${{ inputs.tag || github.ref_name }}
-          NPM_TOKEN: ${{ secrets.NPM_TOKEN }}
-          PYPI_TOKEN: ${{ secrets.PYPI_TOKEN }}
         run: |
           set -euo pipefail
           python3 scripts/check-release.py --tag "$RELEASE_TAG"
           test "$(git rev-parse "refs/tags/$RELEASE_TAG^{commit}")" = "$(git rev-parse HEAD)"
-          test -n "$NPM_TOKEN" || { echo 'Configure NPM_TOKEN before release'; exit 1; }
-          test -n "$PYPI_TOKEN" || { echo 'Configure PYPI_TOKEN before release'; exit 1; }
+      # A job-level `if` cannot read secrets, so say here which SDKs have one.
+      - name: Choose the SDK packages to publish
+        id: sdk
+        env:
+          NPM_TOKEN: ${{ secrets.NPM_TOKEN }}
+          PYPI_TOKEN: ${{ secrets.PYPI_TOKEN }}
+        run: |
+          set -euo pipefail
+          if [ -n "$NPM_TOKEN" ]; then
+            echo 'npm=true' >> "$GITHUB_OUTPUT"
+          else
+            echo '::notice title=npm package skipped::NPM_TOKEN is not set, so the TypeScript SDK is not published'
+          fi
+          if [ -n "$PYPI_TOKEN" ]; then
+            echo 'pypi=true' >> "$GITHUB_OUTPUT"
+          else
+            echo '::notice title=PyPI package skipped::PYPI_TOKEN is not set, so the Python SDK is not published'
+          fi
   checks:
     needs: validate
     uses: ./.github/workflows/ci.yml
@@ -68,7 +85,8 @@ jobs:
         run: GOPROXY=proxy.golang.org go list -m "github.com/tmls-ai/guino@$RELEASE_TAG"
   publish-sdk-ts:
     runs-on: ubuntu-latest
-    needs: release
+    needs: [validate, release]
+    if: needs.validate.outputs.npm == 'true'
     steps:
       - uses: actions/checkout@v7
         with:
@@ -87,7 +105,8 @@ jobs:
           NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
   publish-sdk-py:
     runs-on: ubuntu-latest
-    needs: release
+    needs: [validate, release]
+    if: needs.validate.outputs.pypi == 'true'
     steps:
       - uses: actions/checkout@v7
         with:
