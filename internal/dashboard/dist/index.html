@@ -197,7 +197,7 @@
       $('running').textContent = sandboxes.filter(s => s.status === 'running').length;
       $('stopped').textContent = sandboxes.filter(s => s.status === 'stopped').length;
       // An unchanged list is left alone, so the focused button keeps its focus.
-      const next = JSON.stringify(sandboxes);
+      const next = JSON.stringify(sandboxes.map(s => [s.id, s.image, s.status, s.created_at]));
       if (next === shown) return;
       shown = next;
       $('sandbox-list').replaceChildren(
@@ -281,6 +281,7 @@
       $('key').value = '';
       $('key-form').hidden = true;
       $('dashboard').hidden = false;
+      shown = null;
       $('sandbox-list').replaceChildren(emptyRow('Loading sandboxes...'));
       $('list-title').focus();
       refresh();
