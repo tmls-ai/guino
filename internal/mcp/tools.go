@@ -126,7 +126,9 @@ Typical workflow: create_sandbox → exec/write_file → destroy_sandbox.`,
 				}
 				return "", err
 			}
-			s.own(sb.ID)
+			if err := s.own(ctx, sb.ID); err != nil {
+				return "", err
+			}
 
 			return marshalResult(map[string]any{
 				"id":     sb.ID,
@@ -620,7 +622,9 @@ func toolSnapshotRestore(s *Server) ToolDef {
 			if err != nil {
 				return "", err
 			}
-			s.own(sb.ID)
+			if err := s.own(ctx, sb.ID); err != nil {
+				return "", err
+			}
 
 			return marshalResult(map[string]any{
 				"sandbox_id": sb.ID,

@@ -879,6 +879,10 @@ Some errors also carry a `code`, a short stable name for a program to act on; th
 | `not_found` | `404` | No such sandbox, snapshot, session or file |
 | `not_running` | `409` | The sandbox is not running |
 | `container_missing` | `409` | The container of a kept sandbox is gone |
+| `busy` | `409` | Another operation on the sandbox is running; try again |
+| `archiving` | `409` | The sandbox is being archived and will not run again |
+| `in_use` | `409` | The sandbox has a lease or a running operation, so it is not archived |
+| `no_state` | `409` | The sandbox was created without a place to archive to |
 | `name_taken` | `409` | A sandbox with this name exists |
 | `draining` | `409` | The host takes no new sandboxes |
 | `sandbox_limit` | `429` | The sandbox limit is reached |

@@ -185,7 +185,7 @@ func TestClose_DestroysOwnSandboxesOnly(t *testing.T) {
 	c.call(2, "snapshot_restore", `{"snapshot_id":"snap"}`)
 	c.line()
 	c.end()
-	c.s.own(kept.ID) // kept wins even so
+	require.NoError(t, c.s.own(context.Background(), kept.ID)) // kept wins even so
 	require.Len(t, eng.ListSandboxes(), 4)
 	c.s.Close()
 
@@ -193,6 +193,31 @@ func TestClose_DestroysOwnSandboxesOnly(t *testing.T) {
 	assert.True(t, mock.Removed[created])
 	assert.False(t, mock.Removed[earlier.ID])
 	assert.False(t, mock.Removed[kept.ID])
+}
+
+// A create cancelled when its container already starts leaves no sandbox that
+// the client never heard of.
+func TestCancelledCreateLeavesNothing(t *testing.T) {
+	for tool, args := range map[string]string{"create_sandbox": `{}`, "snapshot_restore": `{"snapshot_id":"snap"}`} {
+		eng, mock := newEngine(t)
+		mock.SnapshotImageFn = func(string) (string, error) { return "img", nil }
+		starting, release := make(chan struct{}), make(chan struct{})
+		mock.StartFn = func(string) error {
+			close(starting)
+			<-release
+			return nil
+		}
+		c := startSession(t, eng)
+		c.call(1, tool, args)
+		receive(t, starting)
+		c.send(`{"jsonrpc":"2.0","method":"notifications/cancelled","params":{"requestId":1}}`)
+		c.send(`{"jsonrpc":"2.0","id":2,"method":"ping"}`)
+		assert.Contains(t, c.line(), `"id":2,`, tool)
+		close(release)
+		assert.Eventually(t, func() bool { return len(eng.ListSandboxes()) == 0 }, wait, 5*time.Millisecond, tool)
+		c.end()
+		assert.Len(t, mock.Removed, 1, tool)
+	}
 }
 
 // A create still running when stdin ends leaves nothing behind.
