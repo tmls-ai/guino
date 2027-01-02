@@ -48,7 +48,7 @@ release:
 	goreleaser release --snapshot --clean --skip=publish
 
 release-check:
-	python3 scripts/check-release.py --tag v0.1.0
+	python3 scripts/check-release.py --tag v$$(sed -n 's/.*"version": "\(.*\)".*/\1/p' sdk/typescript/package.json)
 	goreleaser check
 
 install:

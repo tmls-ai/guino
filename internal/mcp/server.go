@@ -17,7 +17,7 @@ import (
 const (
 	protocolVersion = "2024-11-05"
 	serverName      = "guino"
-	serverVersion   = "0.1.0"
+	serverVersion   = "0.1.0" // x-release-please-version
 	// maxCalls is how many tool calls run at once; the rest wait their turn.
 	maxCalls = 16
 )

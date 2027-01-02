@@ -109,11 +109,11 @@ Before enabling publication:
 3. Configure npm/PyPI credentials and the release token only after the preceding
    checks pass. Review the release PR and run the release
    workflow for its exact Guino tag.
-   The first release is `v0.1.0`; remove the temporary `release-as` override after
-   it ships. Release-please updates the root release manifest and changelog;
-   maintainers must update the TypeScript package version, Python project version
-   and `guino.__version__`, both SDK lockfiles, and the MCP advertised version in
-   the release PR. The release guard checks the package versions before publishing.
+   The first release is `v0.1.0`, set by a `Release-As` commit footer, so nothing
+   has to be removed after it. Release-please updates the manifest, the changelog,
+   both SDK versions, the Python lockfile and the MCP advertised version in the
+   release PR. Without `NPM_TOKEN` or `PYPI_TOKEN` the release publishes the
+   binaries and the image, and skips that SDK package with a notice.
 4. Test the released installer, archive checksums, SDK packages and image from a
    fresh environment before announcing availability.
 

@@ -43,7 +43,13 @@
           "hidden": true
         }
       ],
-      "release-as": "0.1.0"
+      "extra-files": [
+        { "type": "json", "path": "sdk/typescript/package.json", "jsonpath": "$.version" },
+        { "type": "toml", "path": "sdk/python/pyproject.toml", "jsonpath": "$.project.version" },
+        { "type": "toml", "path": "sdk/python/uv.lock", "jsonpath": "$.package[?(@.name.value=='guino')].version" },
+        { "type": "generic", "path": "sdk/python/src/guino/__init__.py" },
+        { "type": "generic", "path": "internal/mcp/server.go" }
+      ]
     }
   },
   "$schema": "https://raw.githubusercontent.com/googleapis/release-please/main/schemas/config.json"
