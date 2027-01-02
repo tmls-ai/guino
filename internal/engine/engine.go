@@ -678,7 +678,7 @@ func (e *Engine) resolveHostBinds(requested []runtime.HostBind) ([]runtime.HostB
 		// Directories only: a root that holds a socket (a user's
 		// ~/.docker/run/docker.sock) must not hand that socket out on its own.
 		if fi, err := os.Stat(got.HostPath); err != nil || !fi.IsDir() {
-			return nil, fmt.Errorf("%w: host_path %q is not a directory", ErrHostBindRejected, b.HostPath)
+			return nil, e.refuseHostPath(b, errors.New("not a directory"))
 		}
 		out = append(out, runtime.HostBind{
 			HostPath:  got.HostPath,

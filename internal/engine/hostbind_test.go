@@ -119,6 +119,7 @@ func TestRefusedHostPathsLookAlike(t *testing.T) {
 	outside := t.TempDir()
 	require.NoError(t, os.Symlink(outside, filepath.Join(root, "link-there")))
 	require.NoError(t, os.Symlink(filepath.Join(outside, "no"), filepath.Join(root, "link-none")))
+	require.NoError(t, os.WriteFile(filepath.Join(root, "file"), nil, 0o600))
 	eng, _ := newHostBindEngine(t, netpolicy.Policy{
 		HostBindsEnabled: true,
 		HostBindRoots:    []netpolicy.HostBindRoot{{Path: root}},
@@ -131,7 +132,7 @@ func TestRefusedHostPathsLookAlike(t *testing.T) {
 		return strings.ReplaceAll(err.Error(), p, "PATH")
 	}
 	want := refusal(outside)
-	for _, p := range []string{filepath.Join(outside, "no"), "/etc", "/etc/../nothing", filepath.Join(root, "link-there"), filepath.Join(root, "link-none")} {
+	for _, p := range []string{filepath.Join(outside, "no"), "/etc", "/etc/../nothing", filepath.Join(root, "link-there"), filepath.Join(root, "link-none"), filepath.Join(root, "file")} {
 		assert.Equal(t, want, refusal(p), p)
 	}
 }

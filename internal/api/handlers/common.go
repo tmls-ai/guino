@@ -41,14 +41,18 @@ func writeError(w http.ResponseWriter, status int, msg string) {
 }
 
 // errorCodes are the stable names of errors, part of the public API: a program
-// tells them apart by these and not by the text. ErrContainerMissing wraps
-// ErrNotRunning, so it stands first.
+// tells them apart by these and not by the text. ErrContainerMissing and
+// ErrArchiving wrap ErrNotRunning, so they stand first.
 var errorCodes = []struct {
 	err  error
 	code string
 }{
 	{engine.ErrContainerMissing, "container_missing"},
+	{engine.ErrArchiving, "archiving"},
 	{engine.ErrNotRunning, "not_running"},
+	{engine.ErrBusy, "busy"},
+	{engine.ErrInUse, "in_use"},
+	{engine.ErrNoState, "no_state"},
 	{runtime.ErrContainerNotRunning, "not_running"},
 	{engine.ErrDraining, "draining"},
 	{engine.ErrLimitReached, "sandbox_limit"},

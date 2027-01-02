@@ -169,11 +169,19 @@ func (s *Server) Close() {
 	})
 }
 
-// own records a sandbox this session created.
-func (s *Server) own(id string) {
+// own records a sandbox this session created. The client never learns the ID
+// from a cancelled call, so that one's sandbox is destroyed at once.
+func (s *Server) own(ctx context.Context, id string) error {
 	s.callMu.Lock()
-	defer s.callMu.Unlock()
 	s.owned[id] = true
+	s.callMu.Unlock()
+	if ctx.Err() == nil {
+		return nil
+	}
+	if err := s.engine.DestroySandbox(context.WithoutCancel(ctx), id); err != nil {
+		s.logger.Warn("could not destroy the sandbox of a cancelled call", "id", id, "error", err)
+	}
+	return ctx.Err()
 }
 
 // maxMessage is the largest message the server takes.
