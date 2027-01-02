@@ -78,6 +78,8 @@ type Engine struct {
 	// creating and draining are admission state, guarded by mu with count.
 	creating int
 	draining bool
+	// creatingVolumes are the volumes of creates not yet in sandboxes.
+	creatingVolumes map[string]struct{}
 	// names maps the name of each kept sandbox to its ID, taken before its
 	// container is created. Guarded by mu.
 	names map[string]string
@@ -345,7 +347,7 @@ func (e *Engine) CreateSandbox(ctx context.Context, cfg runtime.SandboxConfig) (
 	if err := e.admit(false, cfg.Storage); err != nil {
 		return nil, err
 	}
-	defer e.doneCreating()
+	defer e.doneCreating(cfg.Storage)
 
 	// Apply defaults
 	if cfg.Image == "" {
@@ -392,6 +394,10 @@ func (e *Engine) CreateSandbox(ctx context.Context, cfg runtime.SandboxConfig) (
 		return nil, fmt.Errorf("%w: %w", ErrInvalidStorage, err)
 	}
 	cfg.TmpfsMap = tmpfsMap
+	if err := checkStateMounts(&cfg); err != nil {
+		e.decrementCount()
+		return nil, err
+	}
 
 	sandbox := &Sandbox{
 		ID:        id,
@@ -429,6 +435,9 @@ func (e *Engine) CreateSandbox(ctx context.Context, cfg runtime.SandboxConfig) (
 	}
 
 	sandbox.setStatus(runtime.StatusRunning)
+
+	// Held until the caller has it: the files coming in below are no idle time.
+	defer sandbox.Hold()()
 
 	// Store sandbox before hooks so it's discoverable during S3 init
 	e.sandboxes.Store(id, sandbox)
@@ -1311,8 +1320,12 @@ func (e *Engine) s3HookInit(ctx context.Context, id string, s3Cfg *runtime.S3Syn
 	}
 	syncPath = filepath.Clean(syncPath)
 
-	// List objects under the prefix and download each
+	// List objects under the prefix and download each. It is a folder, as for the
+	// upload: proj must not bring in proj-old/.
 	prefix := s3Cfg.Prefix
+	if prefix != "" {
+		prefix = strings.TrimRight(prefix, "/") + "/"
+	}
 	keys, err := client.ListObjects(ctx, creds.Bucket, prefix, maxS3SyncObjects)
 	if err != nil {
 		return err
@@ -1484,7 +1497,7 @@ func (e *Engine) validateStorage(sc *runtime.StorageConfig) error {
 		// Check shared volume policy — if a volume is used by other sandboxes
 		if !e.config.AllowSharedVolumes {
 			for _, vol := range sc.Volumes {
-				if e.isVolumeInUse(vol.Name) {
+				if _, creating := e.creatingVolumes[vol.Name]; creating || e.isVolumeInUse(vol.Name) {
 					return fmt.Errorf("shared volumes are not allowed by server policy (volume %q is in use)", vol.Name)
 				}
 			}
