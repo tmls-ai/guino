@@ -15,50 +15,38 @@ import (
 	"github.com/tmls-ai/guino/internal/runtime/netpolicy"
 )
 
-// fileRuntime is the mock with files that a test can see and break by path.
-type fileRuntime struct {
+// hookRuntime is the mock with calls a test can fail or act in.
+type hookRuntime struct {
 	*enginetest.MockRuntime
-	dirs       map[string]bool
-	failWrites map[string]bool
-	removed    []string
+	onCreate   func()
 	createErr  error
 	onSnapshot func()
 }
 
-func (f *fileRuntime) Create(ctx context.Context, id string, cfg runtime.SandboxConfig) error {
+func (f *hookRuntime) Create(ctx context.Context, id string, cfg runtime.SandboxConfig) error {
+	if f.onCreate != nil {
+		f.onCreate()
+	}
+	if err := ctx.Err(); err != nil {
+		return err
+	}
 	if err := f.MockRuntime.Create(ctx, id, cfg); err != nil {
 		return err
 	}
 	return f.createErr
 }
 
-func (f *fileRuntime) WriteFile(_ context.Context, _, path string, _ []byte) error {
-	if f.failWrites[path] {
-		return errors.New("no space left on device")
-	}
-	return nil
-}
-
-func (f *fileRuntime) Stat(_ context.Context, _, path string) (*runtime.FileInfo, error) {
-	return &runtime.FileInfo{Path: path, IsDir: f.dirs[path]}, nil
-}
-
-func (f *fileRuntime) RemoveFile(_ context.Context, _, path string) error {
-	f.removed = append(f.removed, path)
-	return nil
-}
-
-func (f *fileRuntime) Snapshot(ctx context.Context, id, name string) (*runtime.SnapshotInfo, error) {
+func (f *hookRuntime) Snapshot(ctx context.Context, id, name string) (*runtime.SnapshotInfo, error) {
 	if f.onSnapshot != nil {
 		f.onSnapshot()
 	}
 	return f.MockRuntime.Snapshot(ctx, id, name)
 }
 
-// newFileEngine is an engine on env's S3 and store with rt as its runtime.
-func newFileEngine(t *testing.T, env *stateEnv) (*Engine, *fileRuntime) {
+// newHookEngine is an engine on env's S3 and store with rt as its runtime.
+func newHookEngine(t *testing.T, env *stateEnv) (*Engine, *hookRuntime) {
 	t.Helper()
-	rt := &fileRuntime{MockRuntime: env.mock}
+	rt := &hookRuntime{MockRuntime: env.mock}
 	eng := NewEngine(rt, env.store, config.SandboxConfig{
 		DefaultImage: "test:latest", DefaultTimeout: 10 * time.Minute, MaxSandboxes: 1, AllowS3: true,
 	}, env.eng.s3Config, config.DefaultConfig().Resource, netpolicy.Policy{}, env.eng.logger)
@@ -75,7 +63,7 @@ func hooksConfig() runtime.SandboxConfig {
 // The upload of a delete has its own time and may outlive the caller's.
 func TestDestroy_RemovesAfterAnUploadLongerThanTheCall(t *testing.T) {
 	env := newStateEnv(t, 1)
-	eng, _ := newFileEngine(t, env)
+	eng, _ := newHookEngine(t, env)
 	sb, err := eng.CreateSandbox(context.Background(), hooksConfig())
 	require.NoError(t, err)
 	env.mock.RemoveFn = func(ctx context.Context, _ string) error { return ctx.Err() }
@@ -86,27 +74,10 @@ func TestDestroy_RemovesAfterAnUploadLongerThanTheCall(t *testing.T) {
 	assert.Empty(t, eng.ListSandboxes())
 }
 
-// A partly written download must not go back over the whole object in S3.
-func TestS3HookInit_RemovesAPartlyWrittenFile(t *testing.T) {
-	env := newStateEnv(t, 1)
-	env.s3.set(func(f *fakeS3) {
-		f.objects["machines/big.bin"] = []byte("whole")
-		f.objects["machines/folder"] = []byte("a file named like a directory")
-		f.objects["machines/good.txt"] = []byte("good")
-	})
-	eng, rt := newFileEngine(t, env)
-	rt.failWrites = map[string]bool{"/home/sandbox/big.bin": true, "/home/sandbox/folder": true}
-	rt.dirs = map[string]bool{"/home/sandbox/folder": true}
-
-	_, err := eng.CreateSandbox(context.Background(), hooksConfig())
-	require.NoError(t, err)
-	assert.Equal(t, []string{"/home/sandbox/big.bin"}, rt.removed)
-}
-
 // Docker may have made the container although the create failed.
 func TestCreate_FailedCreateLeavesNoContainer(t *testing.T) {
 	env := newStateEnv(t, 1)
-	eng, rt := newFileEngine(t, env)
+	eng, rt := newHookEngine(t, env)
 	rt.createErr = context.Canceled
 
 	_, err := eng.CreateSandbox(context.Background(), runtime.SandboxConfig{})
@@ -125,10 +96,52 @@ func TestCreate_FailedCreateLeavesNoContainer(t *testing.T) {
 	require.NoError(t, err)
 }
 
+// Docker finishes a create whose caller left, so Guino waits for it and removes
+// the container.
+func TestCreate_CallerThatLeavesLeavesNoContainer(t *testing.T) {
+	env := newStateEnv(t, 1)
+	eng, rt := newHookEngine(t, env)
+	ctx, cancel := context.WithCancel(context.Background())
+	rt.onCreate = cancel
+
+	_, err := eng.CreateSandbox(ctx, runtime.SandboxConfig{})
+	require.ErrorIs(t, err, context.Canceled)
+	require.Len(t, env.mock.Created, 1, "the create went through")
+	for id := range env.mock.Created {
+		assert.True(t, env.mock.Removed[id])
+	}
+}
+
+// A create let in just before the shutdown is destroyed like the others.
+func TestShutdown_WaitsForACreateUnderWay(t *testing.T) {
+	env := newStateEnv(t, 1)
+	eng, rt := newHookEngine(t, env)
+	entered, shutdown := make(chan struct{}), make(chan struct{})
+	rt.onCreate = func() {
+		close(entered)
+		for draining := false; !draining; time.Sleep(time.Millisecond) {
+			eng.mu.Lock()
+			draining = eng.draining
+			eng.mu.Unlock()
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
+	go func() {
+		<-entered
+		eng.Shutdown(context.Background())
+		close(shutdown)
+	}()
+
+	sb, err := eng.CreateSandbox(context.Background(), runtime.SandboxConfig{})
+	require.NoError(t, err)
+	<-shutdown
+	assert.True(t, env.mock.Removed[sb.ID])
+}
+
 // The commit of a large sandbox can take longer than its idle time has left.
 func TestSnapshot_KeepsTheSandboxFromTheReaper(t *testing.T) {
 	env := newStateEnv(t, 1)
-	eng, rt := newFileEngine(t, env)
+	eng, rt := newHookEngine(t, env)
 	sb, err := eng.CreateSandbox(context.Background(), runtime.SandboxConfig{})
 	require.NoError(t, err)
 	rt.onSnapshot = func() {

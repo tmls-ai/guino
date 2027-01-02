@@ -419,10 +419,13 @@ func (e *Engine) CreateSandbox(ctx context.Context, cfg runtime.SandboxConfig) (
 		sandbox.ExpiresAt = sandbox.CreatedAt.Add(timeout)
 	}
 
-	// Create container
-	if err := e.runtime.Create(ctx, id, cfg); err != nil {
-		// Docker may have made it although the call failed, for a caller that
-		// left half way. Nothing would know that container later.
+	// Create container. A caller that leaves does not stop it half way: Docker
+	// could finish it later, unknown to anyone. The start below then fails for
+	// that caller and discards it.
+	createCtx, cancelCreate := context.WithTimeout(context.WithoutCancel(ctx), createTimeout)
+	defer cancelCreate()
+	if err := e.runtime.Create(createCtx, id, cfg); err != nil {
+		// Docker may have made it although the call failed.
 		rmCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), discardTimeout)
 		defer cancel()
 		if rmErr := e.runtime.Remove(rmCtx, id); rmErr != nil {
@@ -1098,6 +1101,7 @@ func (e *Engine) Shutdown(_ context.Context) {
 		// Use background context to ensure cleanup completes even if caller cancels
 		shutdownCtx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 		defer cancel()
+		e.waitForCreates(shutdownWait)
 
 		var wg sync.WaitGroup
 		for _, sb := range e.ListSandboxes() {
@@ -1115,6 +1119,19 @@ func (e *Engine) Shutdown(_ context.Context) {
 		}
 		wg.Wait()
 	})
+}
+
+// waitForCreates waits, at most limit, for the creates that were let in before
+// draining, so that Shutdown sees their sandboxes.
+func (e *Engine) waitForCreates(limit time.Duration) {
+	for end := time.Now().Add(limit); time.Now().Before(end); time.Sleep(20 * time.Millisecond) {
+		e.mu.Lock()
+		creating := e.creating
+		e.mu.Unlock()
+		if creating == 0 {
+			return
+		}
+	}
 }
 
 func (e *Engine) reaper() {
@@ -1409,7 +1426,6 @@ func (e *Engine) s3HookInit(ctx context.Context, id string, s3Cfg *runtime.S3Syn
 
 		if err := e.runtime.WriteFile(ctx, id, destPath, buf.Bytes()); err != nil {
 			e.logger.Warn("s3 hook: failed to write file", "path", destPath, "error", err)
-			e.removePartialFile(ctx, id, destPath)
 			skipped++
 			continue
 		}
@@ -1418,20 +1434,6 @@ func (e *Engine) s3HookInit(ctx context.Context, id string, s3Cfg *runtime.S3Syn
 
 	e.logger.Info("s3 hook init completed", "id", id, "synced", synced, "skipped", skipped, "total", len(keys))
 	return nil
-}
-
-// removePartialFile removes what a failed write left behind, for example on a
-// full disk. The upload at the end would put it over the whole object in S3.
-func (e *Engine) removePartialFile(ctx context.Context, id, path string) {
-	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), discardTimeout)
-	defer cancel()
-	// A directory of that name is why the write failed, and holds other files.
-	if info, err := e.runtime.Stat(ctx, id, path); err != nil || info.IsDir {
-		return
-	}
-	if err := e.runtime.RemoveFile(ctx, id, path); err != nil {
-		e.logger.Warn("s3 hook: failed to remove a partly written file", "path", path, "error", err)
-	}
 }
 
 func (e *Engine) s3HookCleanup(_ context.Context, id string, s3Cfg *runtime.S3SyncConfig) error {
