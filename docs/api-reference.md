@@ -847,6 +847,16 @@ A sandbox with `"stuck": true` is an archive that cannot succeed (its state is o
 
 ---
 
+### Resource Status
+
+```
+GET /api/v1/resources
+```
+
+Host memory, sandbox count and memory pressure. The fields are on the [REST page](docs/rest-api.md#resources).
+
+---
+
 ## Error Responses
 
 All errors follow a consistent format:
