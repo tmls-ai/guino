@@ -21,6 +21,7 @@ type hookRuntime struct {
 	onCreate   func()
 	createErr  error
 	onSnapshot func()
+	listing    []runtime.FileInfo
 }
 
 func (f *hookRuntime) Create(ctx context.Context, id string, cfg runtime.SandboxConfig) error {
@@ -34,6 +35,10 @@ func (f *hookRuntime) Create(ctx context.Context, id string, cfg runtime.Sandbox
 		return err
 	}
 	return f.createErr
+}
+
+func (f *hookRuntime) ListDir(context.Context, string, string) ([]runtime.FileInfo, error) {
+	return f.listing, nil
 }
 
 func (f *hookRuntime) Snapshot(ctx context.Context, id, name string) (*runtime.SnapshotInfo, error) {
@@ -163,4 +168,22 @@ func TestShutdown_RefusesNewSandboxes(t *testing.T) {
 	_, err := eng.CreateSandbox(context.Background(), runtime.SandboxConfig{})
 	require.ErrorIs(t, err, ErrDraining)
 	assert.Empty(t, mock.Created)
+}
+
+// The sync path may be a single file. It keeps its name in the bucket: a key that
+// ends in a slash would not come back.
+func TestS3HookCleanup_SyncPathIsAFile(t *testing.T) {
+	env := newStateEnv(t, 1)
+	eng, rt := newHookEngine(t, env)
+	rt.listing = []runtime.FileInfo{{Name: "a.txt", Path: "/home/sandbox/a.txt", Size: 7}}
+	cfg := hooksConfig()
+	cfg.Storage.S3.Prefix, cfg.Storage.S3.SyncPath = "p", "/home/sandbox/a.txt"
+	sb, err := eng.CreateSandbox(context.Background(), cfg)
+	require.NoError(t, err)
+
+	require.NoError(t, eng.DestroySandbox(context.Background(), sb.ID))
+	env.s3.set(func(f *fakeS3) {
+		assert.Contains(t, f.objects, "machines/p/a.txt")
+		assert.NotContains(t, f.objects, "machines/p/")
+	})
 }

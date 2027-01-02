@@ -4,6 +4,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -83,6 +84,24 @@ func TestParseLsOutputOfAFile(t *testing.T) {
 	assert.Equal(t, "/tmp/a.txt", files[0].Path)
 }
 
-func TestCatErrorOfADirectory(t *testing.T) {
-	require.ErrorIs(t, catError("/tmp", "x", "cat: /tmp: Is a directory"), runtime.ErrIsDirectory)
+// Runs the real command, on a directory and on a file.
+func TestReadFileCmd(t *testing.T) {
+	dir := t.TempDir()
+	file := filepath.Join(dir, "a $b.txt")
+	require.NoError(t, os.WriteFile(file, []byte("text"), 0o600))
+	run := func(path string) (string, string) {
+		var stdout, stderr strings.Builder
+		args := readFileCmd(path)
+		cmd := exec.Command(args[0], args[1:]...) // #nosec G204 -- the command under test
+		cmd.Stdout, cmd.Stderr = &stdout, &stderr
+		_ = cmd.Run()
+		return stdout.String(), stderr.String()
+	}
+
+	out, _ := run(file)
+	assert.Equal(t, "text", out)
+	_, msg := run(dir)
+	require.ErrorIs(t, catError(dir, "x", msg), runtime.ErrIsDirectory)
+	_, msg = run(filepath.Join(dir, "none"))
+	require.ErrorIs(t, catError(dir, "x", msg), runtime.ErrFileNotFound)
 }
