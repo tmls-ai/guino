@@ -127,7 +127,7 @@ func lsCmd() *cobra.Command {
 			}
 
 			status := func(s string) string { return s }
-			if info, err := os.Stdout.Stat(); err == nil && info.Mode()&os.ModeCharDevice != 0 && os.Getenv("NO_COLOR") == "" {
+			if useColor() {
 				status = colorStatus
 			}
 			w := tabwriter.NewWriter(os.Stdout, 0, 0, 2, ' ', 0)
@@ -283,6 +283,12 @@ func statsCmd() *cobra.Command {
 			return nil
 		},
 	}
+}
+
+// useColor reports whether stdout is a terminal that wants colours.
+func useColor() bool {
+	info, err := os.Stdout.Stat()
+	return err == nil && info.Mode()&os.ModeCharDevice != 0 && os.Getenv("NO_COLOR") == ""
 }
 
 func colorStatus(status string) string {

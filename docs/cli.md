@@ -9,7 +9,7 @@ Guino is a single binary with API server, HTTP client and stdio MCP commands. Th
 --server string    API URL for client commands (default: http://localhost:8080)
 ```
 
-`serve` and `mcp` read the selected configuration. Without `--config`, they look for `guino.yaml`, then deprecated `den.yaml`. Client commands use `--server`, then `GUINO_URL`, then the default URL. `GUINO_API_KEY` supplies the client's API key; it does not enable authentication on the server.
+`serve`, `mcp` and `doctor` read the selected configuration. Without `--config`, they look for `guino.yaml`, then deprecated `den.yaml`. Client commands use `--server`, then `GUINO_URL`, then the default URL. `GUINO_API_KEY` supplies the client's API key; it does not enable authentication on the server.
 
 Legacy `DEN_URL`, `DEN_API_KEY` and nested `DEN_*` configuration names remain deprecated aliases through Guino 0.1.x. `GUINO_*` wins, including when explicitly empty. Legacy use warns on stderr.
 
@@ -22,6 +22,14 @@ guino serve --config guino.yaml
 Start the REST/WebSocket API and embedded dashboard. The command validates config, connects to Docker, applies network guards, reconciles persisted resources and starts the engine. The unconfigured `0.0.0.0`/auth-off/`internal` combination is refused; follow the [quickstart](docs/quick-start.md) for a working local configuration.
 
 Graceful shutdown destroys all sandboxes, except kept sandboxes and those created with a `state` target: they stay as they are and the next start restores them (config, labels, ports, lease). Persistent Docker volumes and image snapshots have separate lifecycles. Only one process may manage a database and its Docker resources.
+
+## guino doctor
+
+```bash
+guino doctor --config guino.yaml
+```
+
+Says whether this machine is ready for Guino, one `ok`, `warning` or `problem` line per check, each with a next step when not ok: the Docker daemon, the default image, free space on Docker's disk (1 GB is needed for a create), the size cap of container logs, the network mode and listen address as `guino serve` checks them, the configured `runtime.oci_runtime` (gVisor), and the store. It reads only: it repairs nothing and creates no network, container or file. It exits 1 when there is a problem, else 0. It reads the same configuration as `serve`; run it from the same directory, as the same user.
 
 ## guino create
 

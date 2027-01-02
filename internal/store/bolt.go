@@ -4,10 +4,14 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io/fs"
+	"os"
+	"path/filepath"
 	"time"
 
 	bolt "go.etcd.io/bbolt"
 	bolterrors "go.etcd.io/bbolt/errors"
+	"golang.org/x/sys/unix"
 )
 
 var (
@@ -18,6 +22,43 @@ var (
 // BoltStore implements Store using BoltDB.
 type BoltStore struct {
 	db *bolt.DB
+}
+
+// ErrLocked means another process has the database open.
+var ErrLocked = errors.New("locked by another process")
+
+// Check reports whether NewBoltStore would open path, without creating or
+// changing anything. A missing database is fine when it can be created.
+func Check(path string) error {
+	info, err := os.Stat(path)
+	if errors.Is(err, fs.ErrNotExist) {
+		dir := filepath.Dir(path)
+		if err := unix.Access(dir, unix.W_OK|unix.X_OK); err != nil {
+			return fmt.Errorf("cannot create %s in %s: %w", path, dir, err)
+		}
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	if !info.Mode().IsRegular() {
+		return fmt.Errorf("%s is not a file", path)
+	}
+	if err := unix.Access(path, unix.R_OK|unix.W_OK); err != nil {
+		return fmt.Errorf("cannot write %s: %w", path, err)
+	}
+	// An empty file is a database not yet written: a read-only open refuses it.
+	if info.Size() == 0 {
+		return nil
+	}
+	db, err := bolt.Open(path, 0600, &bolt.Options{ReadOnly: true, Timeout: 100 * time.Millisecond})
+	if errors.Is(err, bolterrors.ErrTimeout) {
+		return fmt.Errorf("%s: %w", path, ErrLocked)
+	}
+	if err != nil {
+		return fmt.Errorf("opening bolt db at %s: %w", path, err)
+	}
+	return db.Close()
 }
 
 // NewBoltStore opens or creates a BoltDB database at the given path.
