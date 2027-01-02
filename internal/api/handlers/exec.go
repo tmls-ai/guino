@@ -42,6 +42,7 @@ type execResponse struct {
 // it printed until then.
 type execTimeoutResponse struct {
 	Error     string `json:"error"`
+	Code      string `json:"code"`
 	Stdout    string `json:"stdout"`
 	Stderr    string `json:"stderr"`
 	Truncated bool   `json:"truncated,omitempty"`
@@ -92,7 +93,7 @@ func (h *ExecHandler) Exec(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		if errors.Is(err, runtime.ErrExecTimeout) {
-			body := execTimeoutResponse{Error: runtime.ErrExecTimeout.Error()}
+			body := execTimeoutResponse{Error: runtime.ErrExecTimeout.Error(), Code: errorCode(http.StatusRequestTimeout, err)}
 			if result != nil {
 				body.Stdout, body.Stderr, body.Truncated = result.Stdout, result.Stderr, result.Truncated
 			}

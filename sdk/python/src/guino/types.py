@@ -80,6 +80,8 @@ class SandboxConfig(BaseModel):
     # one equal to the server default -- is rejected with HTTP 400. A
     # per-sandbox value may only INCREASE isolation, never decrease it.
     network_mode: Literal["", "none"] | None = None
+    # Your own tags, to find the sandbox by later.
+    labels: dict[str, str] | None = None
 
 
 class SandboxInfo(BaseModel):
@@ -95,6 +97,8 @@ class SandboxInfo(BaseModel):
     # co-resident Linux host; empty for network_mode="none" or when the bridge
     # is not host-routable (e.g. Docker Desktop on macOS).
     ip: str = ""
+    # The labels the sandbox was created with.
+    labels: dict[str, str] | None = None
 
 
 class ExecResult(BaseModel):

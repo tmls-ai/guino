@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import builtins
 from typing import Any
 
 import httpx
@@ -47,22 +48,38 @@ def _raise_for_status(response: httpx.Response) -> None:
 
     # Try to extract error message from JSON response body
     message = f"API error ({response.status_code})"
+    fields: dict = {}
     try:
         body = response.json()
         if "error" in body:
             message = body["error"]
+            fields = body
     except Exception:
         message = response.text or message
 
+    error: GuinoError
     if response.status_code == 400:
-        raise ValidationError(message)
-    if response.status_code in (401, 403):
-        raise AuthenticationError(message)
-    if response.status_code == 404:
-        raise NotFoundError(message)
-    if response.status_code == 429:
-        raise RateLimitError(message)
-    raise GuinoError(message, status_code=response.status_code)
+        error = ValidationError(message)
+    elif response.status_code in (401, 403):
+        error = AuthenticationError(message)
+    elif response.status_code == 404:
+        error = NotFoundError(message)
+    elif response.status_code == 429:
+        error = RateLimitError(message)
+    else:
+        error = GuinoError(message, status_code=response.status_code)
+    error.code = fields.get("code")
+    error.stdout = fields.get("stdout", "")
+    error.stderr = fields.get("stderr", "")
+    error.truncated = fields.get("truncated", False)
+    raise error
+
+
+def _label_params(labels: dict[str, str] | None) -> dict[str, list[str]] | None:
+    """Build the query of a list call filtered by labels."""
+    if not labels:
+        return None
+    return {"label": [f"{key}={value}" for key, value in labels.items()]}
 
 
 class Sandbox:
@@ -534,7 +551,7 @@ class SandboxManager:
         if feature not in self._features:
             raise GuinoError(
                 f'server does not advertise the "{feature}" feature; '
-                "upgrade Guino or omit network_mode"
+                f"upgrade Guino or omit {feature}"
             )
 
     async def _arequire_feature(self, feature: str) -> None:
@@ -546,7 +563,7 @@ class SandboxManager:
         if feature not in self._features:
             raise GuinoError(
                 f'server does not advertise the "{feature}" feature; '
-                "upgrade Guino or omit network_mode"
+                f"upgrade Guino or omit {feature}"
             )
 
     def _wrap(self, info: SandboxInfo) -> Sandbox:
@@ -598,23 +615,34 @@ class SandboxManager:
         info = SandboxInfo.model_validate(resp.json())
         return self._wrap(info)
 
-    def list(self) -> list[Sandbox]:
-        """List all sandboxes (sync).
+    def list(self, *, labels: dict[str, str] | None = None) -> list[Sandbox]:
+        """List sandboxes (sync).
+
+        Args:
+            labels: List only the sandboxes that carry every one of these.
 
         Returns:
             List of Sandbox instances.
         """
-        resp = self._client.get(self._base_url)
+        if labels:
+            # A server without the filter would ignore it and list every sandbox.
+            self._require_feature("label_filter")
+        resp = self._client.get(self._base_url, params=_label_params(labels))
         _raise_for_status(resp)
         return [self._wrap(SandboxInfo.model_validate(s)) for s in resp.json()]
 
-    async def alist(self) -> list[Sandbox]:
-        """List all sandboxes (async).
+    async def alist(self, *, labels: dict[str, str] | None = None) -> builtins.list[Sandbox]:
+        """List sandboxes (async).
+
+        Args:
+            labels: List only the sandboxes that carry every one of these.
 
         Returns:
             List of Sandbox instances.
         """
-        resp = await self._async_client.get(self._base_url)
+        if labels:
+            await self._arequire_feature("label_filter")
+        resp = await self._async_client.get(self._base_url, params=_label_params(labels))
         _raise_for_status(resp)
         return [self._wrap(SandboxInfo.model_validate(s)) for s in resp.json()]
 

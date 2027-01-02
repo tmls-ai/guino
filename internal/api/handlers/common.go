@@ -21,7 +21,7 @@ var (
 // capability hint only — NOT an authentication or authorization signal. SDKs
 // use it lazily to fail fast against servers that predate a feature. Keep the
 // tokens stable; they are part of the public API surface.
-var ServerFeatures = []string{"network_mode", "start", "file_stat", "sandbox_ip", "writable_rootfs", "sessions", "port_proxy", "host_binds", "egress_profile", "lease", "archive", "drain", "labels", "keep"}
+var ServerFeatures = []string{"network_mode", "start", "file_stat", "sandbox_ip", "writable_rootfs", "sessions", "port_proxy", "host_binds", "egress_profile", "lease", "archive", "drain", "labels", "keep", "label_filter"}
 
 // SetVersion sets the build version info.
 func SetVersion(v, c, b string) {
@@ -37,7 +37,54 @@ func writeJSON(w http.ResponseWriter, status int, v any) {
 }
 
 func writeError(w http.ResponseWriter, status int, msg string) {
-	writeJSON(w, status, map[string]string{"error": msg})
+	writeFailure(w, status, nil, msg)
+}
+
+// errorCodes are the stable names of errors, part of the public API: a program
+// tells them apart by these and not by the text. ErrContainerMissing wraps
+// ErrNotRunning, so it stands first.
+var errorCodes = []struct {
+	err  error
+	code string
+}{
+	{engine.ErrContainerMissing, "container_missing"},
+	{engine.ErrNotRunning, "not_running"},
+	{runtime.ErrContainerNotRunning, "not_running"},
+	{engine.ErrDraining, "draining"},
+	{engine.ErrLimitReached, "sandbox_limit"},
+	{engine.ErrPressureTooHigh, "memory_pressure"},
+	{runtime.ErrDiskFull, "disk_full"},
+	{runtime.ErrImageNotFound, "image_missing"},
+	{runtime.ErrExecTimeout, "exec_timeout"},
+	{engine.ErrNameTaken, "name_taken"},
+	{engine.ErrRestoreKeyNotFound, "restore_key_not_found"},
+	{engine.ErrHostBindRejected, "invalid_input"},
+}
+
+// errorCode is the code of an answer: that of the error behind it, else the one
+// its status stands for. Empty when the failure has no name.
+func errorCode(status int, err error) string {
+	for _, c := range errorCodes {
+		if errors.Is(err, c.err) {
+			return c.code
+		}
+	}
+	switch status {
+	case http.StatusBadRequest:
+		return "invalid_input"
+	case http.StatusNotFound:
+		return "not_found"
+	}
+	return ""
+}
+
+// writeFailure is writeError for a failure whose cause is at hand.
+func writeFailure(w http.ResponseWriter, status int, cause error, msg string) {
+	body := map[string]string{"error": msg}
+	if code := errorCode(status, cause); code != "" {
+		body["code"] = code
+	}
+	writeJSON(w, status, body)
 }
 
 const maxJSONBodySize = 1 * 1024 * 1024 // 1MB
@@ -93,13 +140,13 @@ func Version(w http.ResponseWriter, _ *http.Request) {
 func writeAdmissionError(w http.ResponseWriter, err error) bool {
 	switch {
 	case errors.Is(err, engine.ErrDraining):
-		writeError(w, http.StatusConflict, "draining")
+		writeFailure(w, http.StatusConflict, err, "draining")
 	case errors.Is(err, engine.ErrLimitReached):
-		writeError(w, http.StatusTooManyRequests, "maximum sandbox limit reached")
+		writeFailure(w, http.StatusTooManyRequests, err, "maximum sandbox limit reached")
 	case errors.Is(err, engine.ErrPressureTooHigh):
-		writeError(w, http.StatusServiceUnavailable, "host under critical memory pressure")
+		writeFailure(w, http.StatusServiceUnavailable, err, "host under critical memory pressure")
 	case errors.Is(err, runtime.ErrDiskFull):
-		writeError(w, http.StatusServiceUnavailable, err.Error())
+		writeFailure(w, http.StatusServiceUnavailable, err, err.Error())
 	default:
 		return false
 	}
@@ -125,11 +172,11 @@ func RequireAuth(enabled bool, h http.HandlerFunc) http.HandlerFunc {
 func writeKeptError(w http.ResponseWriter, err error) bool {
 	switch {
 	case errors.Is(err, engine.ErrContainerMissing):
-		writeJSON(w, http.StatusConflict, map[string]string{"error": engine.ErrContainerMissing.Error(), "code": "container_missing"})
+		writeFailure(w, http.StatusConflict, err, engine.ErrContainerMissing.Error())
 	case errors.Is(err, engine.ErrBusy), errors.Is(err, engine.ErrArchiving):
-		writeError(w, http.StatusConflict, err.Error())
+		writeFailure(w, http.StatusConflict, err, err.Error())
 	case errors.Is(err, engine.ErrNotRunning), errors.Is(err, runtime.ErrContainerNotRunning):
-		writeError(w, http.StatusConflict, "sandbox is not running")
+		writeFailure(w, http.StatusConflict, err, "sandbox is not running")
 	default:
 		return writeAdmissionError(w, err)
 	}

@@ -131,6 +131,8 @@ POST   /api/v1/sandboxes/{id}/archive → Save its state and remove it
 POST   /api/v1/drain              → Refuse new sandboxes on this host
 ```
 
+`GET /api/v1/sandboxes?label=key=value` lists the sandboxes with that label; repeat `label` to require several.
+
 Kept sandboxes, labels, saved state and the details of lease, archive and drain are in the [API reference](../api-reference.md#kept-sandboxes).
 
 ## Command Execution
@@ -163,7 +165,7 @@ Response:
 {"exit_code": 0, "stdout": "hello\n", "stderr": ""}
 ```
 
-At most 16 MiB of output are kept, both streams together; then the answer has `"truncated": true`. When the timeout passes first, the answer is `408` with `error` and the output so far; the process may keep running in the sandbox. For longer work use a session.
+At most 16 MiB of output are kept, both streams together; then the answer has `"truncated": true`. When the timeout passes first, the answer is `408` with `error`, `"code": "exec_timeout"` and the output so far; the process may keep running in the sandbox. For longer work use a session.
 
 ### WebSocket Streaming
 
@@ -392,8 +394,25 @@ Response:
 ## Error Responses
 
 ```json
-{"error": "description of what went wrong"}
+{"error": "description of what went wrong", "code": "not_found"}
 ```
+
+Some errors also carry a `code`, a short stable name for a program to act on; the text in `error` is for people. An error without one of these names (authentication, rate limit, internal errors) has no `code`.
+
+| `code` | Status | Meaning |
+|--------|--------|---------|
+| `invalid_input` | `400`, `422` | The request is wrong, or a host bind was refused |
+| `not_found` | `404` | No such sandbox, snapshot, session or file |
+| `not_running` | `409` | The sandbox is not running |
+| `container_missing` | `409` | The container of a kept sandbox is gone |
+| `name_taken` | `409` | A sandbox with this name exists |
+| `draining` | `409` | The host takes no new sandboxes |
+| `sandbox_limit` | `429` | The sandbox limit is reached |
+| `memory_pressure` | `503` | The host is low on memory |
+| `disk_full` | `503` | Docker's disk is nearly full |
+| `image_missing` | `422` | The sandbox image is not present on the host |
+| `exec_timeout` | `408` | The command did not end within its timeout |
+| `restore_key_not_found` | `422` | No saved state under `restore_key` |
 
 | Status | Meaning |
 |--------|---------|

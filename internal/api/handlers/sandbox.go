@@ -4,6 +4,7 @@ import (
 	"errors"
 	"log/slog"
 	"net/http"
+	"strings"
 	"time"
 
 	"github.com/go-chi/chi/v5"
@@ -141,7 +142,7 @@ func (h *SandboxHandler) Create(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		if errors.Is(err, engine.ErrRestoreKeyNotFound) {
-			writeJSON(w, http.StatusUnprocessableEntity, map[string]string{"error": err.Error(), "code": "restore_key_not_found"})
+			writeFailure(w, http.StatusUnprocessableEntity, err, err.Error())
 			return
 		}
 		if errors.Is(err, engine.ErrInvalidState) || errors.Is(err, engine.ErrInvalidKeep) || errors.Is(err, engine.ErrInvalidStorage) {
@@ -149,12 +150,12 @@ func (h *SandboxHandler) Create(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		if errors.Is(err, engine.ErrNameTaken) {
-			writeJSON(w, http.StatusConflict, map[string]string{"error": err.Error(), "code": "name_taken"})
+			writeFailure(w, http.StatusConflict, err, err.Error())
 			return
 		}
 		if errors.Is(err, engine.ErrHostBindRejected) {
 			h.logger.Warn("host bind refused", "error", err)
-			writeError(w, http.StatusUnprocessableEntity, err.Error())
+			writeFailure(w, http.StatusUnprocessableEntity, err, err.Error())
 			return
 		}
 		// A missing image is the caller's to fix (wrong name, or the image was
@@ -162,7 +163,7 @@ func (h *SandboxHandler) Create(w http.ResponseWriter, r *http.Request) {
 		// an opaque 500.
 		if errors.Is(err, runtime.ErrImageNotFound) {
 			h.logger.Warn("sandbox image not present", "error", err)
-			writeError(w, http.StatusUnprocessableEntity, err.Error())
+			writeFailure(w, http.StatusUnprocessableEntity, err, err.Error())
 			return
 		}
 		h.logger.Error("failed to create sandbox", "error", err)
@@ -173,11 +174,28 @@ func (h *SandboxHandler) Create(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusCreated, toSandboxResponse(sandbox))
 }
 
-// List handles GET /api/v1/sandboxes.
-func (h *SandboxHandler) List(w http.ResponseWriter, _ *http.Request) {
+// List handles GET /api/v1/sandboxes[?label=key=value]. A sandbox is listed
+// when it carries every label asked for.
+func (h *SandboxHandler) List(w http.ResponseWriter, r *http.Request) {
+	var want [][2]string
+	for _, l := range r.URL.Query()["label"] {
+		key, value, ok := strings.Cut(l, "=")
+		if !ok || key == "" {
+			writeError(w, http.StatusBadRequest, "label must be key=value")
+			return
+		}
+		want = append(want, [2]string{key, value})
+	}
+
 	sandboxes := h.engine.ListSandboxes()
 	resp := make([]sandboxResponse, 0, len(sandboxes))
+next:
 	for _, s := range sandboxes {
+		for _, l := range want {
+			if value, ok := s.Config.Labels[l[0]]; !ok || value != l[1] {
+				continue next
+			}
+		}
 		resp = append(resp, toSandboxResponse(s))
 	}
 	writeJSON(w, http.StatusOK, resp)
@@ -216,7 +234,7 @@ func (h *SandboxHandler) Delete(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		if errors.Is(err, engine.ErrArchiving) || errors.Is(err, engine.ErrBusy) {
-			writeError(w, http.StatusConflict, err.Error())
+			writeFailure(w, http.StatusConflict, err, err.Error())
 			return
 		}
 		h.logger.Error("failed to destroy sandbox", "id", id, "error", err)
@@ -288,7 +306,7 @@ func (h *SandboxHandler) Lease(w http.ResponseWriter, r *http.Request) {
 	case errors.Is(err, engine.ErrNotFound):
 		writeError(w, http.StatusNotFound, "sandbox not found")
 	case errors.Is(err, engine.ErrArchiving):
-		writeError(w, http.StatusConflict, err.Error())
+		writeFailure(w, http.StatusConflict, err, err.Error())
 	case err != nil:
 		h.logger.Error("failed to lease sandbox", "id", id, "error", err)
 		writeError(w, http.StatusInternalServerError, "failed to lease sandbox")
@@ -309,7 +327,7 @@ func (h *SandboxHandler) Archive(w http.ResponseWriter, r *http.Request) {
 	case errors.Is(err, engine.ErrNotFound):
 		writeError(w, http.StatusNotFound, "sandbox not found")
 	case errors.Is(err, engine.ErrArchiving), errors.Is(err, engine.ErrBusy), errors.Is(err, engine.ErrInUse), errors.Is(err, engine.ErrNoState):
-		writeError(w, http.StatusConflict, err.Error())
+		writeFailure(w, http.StatusConflict, err, err.Error())
 	case err != nil:
 		h.logger.Error("failed to archive sandbox", "id", id, "error", err)
 		writeError(w, http.StatusInternalServerError, "failed to archive sandbox")

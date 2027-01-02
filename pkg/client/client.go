@@ -26,6 +26,24 @@ type Client struct {
 	features map[string]bool
 }
 
+// APIError is an answer of the server that reports a failure. Get it from a
+// returned error with errors.As.
+type APIError struct {
+	StatusCode int `json:"-"`
+	// Code names the failure, such as "not_found" or "exec_timeout". Empty when
+	// the server gives it no name.
+	Code    string `json:"code"`
+	Message string `json:"error"`
+	// What an exec that timed out (408) had printed until then.
+	Stdout    string `json:"stdout"`
+	Stderr    string `json:"stderr"`
+	Truncated bool   `json:"truncated"`
+}
+
+func (e *APIError) Error() string {
+	return fmt.Sprintf("API error (%d): %s", e.StatusCode, e.Message)
+}
+
 // Option configures the Client.
 type Option func(*Client)
 
@@ -115,6 +133,8 @@ type SandboxConfig struct {
 	// — including one equal to the server default — is rejected with HTTP
 	// 400. A per-sandbox value may only INCREASE isolation.
 	NetworkMode string `json:"network_mode,omitempty"`
+	// Labels are the caller's own tags, to find the sandbox by later.
+	Labels map[string]string `json:"labels,omitempty"`
 }
 
 // Sandbox represents a sandbox instance.
@@ -126,7 +146,8 @@ type Sandbox struct {
 	ExpiresAt time.Time `json:"expires_at,omitempty"`
 	// Ports echoes the resolved port mappings. Populated only in bridge
 	// mode; empty in internal/none (publishing is inert without egress).
-	Ports []PortMapping `json:"ports,omitempty"`
+	Ports  []PortMapping     `json:"ports,omitempty"`
+	Labels map[string]string `json:"labels,omitempty"`
 }
 
 // ExecResult holds the result of command execution.
@@ -168,7 +189,7 @@ func (c *Client) requireFeature(ctx context.Context, feat string) error {
 		}
 	}
 	if !c.features[feat] {
-		return fmt.Errorf("server does not advertise the %q feature; upgrade Guino or omit network_mode", feat)
+		return fmt.Errorf("server does not advertise the %q feature; upgrade Guino or omit %s", feat, feat)
 	}
 	return nil
 }
@@ -200,6 +221,27 @@ func (c *Client) GetSandbox(ctx context.Context, id string) (*Sandbox, error) {
 func (c *Client) ListSandboxes(ctx context.Context) ([]Sandbox, error) {
 	var sbs []Sandbox
 	if err := c.get(ctx, "/api/v1/sandboxes", &sbs); err != nil {
+		return nil, err
+	}
+	return sbs, nil
+}
+
+// ListSandboxesByLabel returns the sandboxes that carry every one of labels,
+// all of them when labels is empty. A label key cannot contain "=".
+func (c *Client) ListSandboxesByLabel(ctx context.Context, labels map[string]string) ([]Sandbox, error) {
+	if len(labels) == 0 {
+		return c.ListSandboxes(ctx)
+	}
+	// A server without the filter would ignore it and list every sandbox.
+	if err := c.requireFeature(ctx, "label_filter"); err != nil {
+		return nil, err
+	}
+	query := url.Values{}
+	for key, value := range labels {
+		query.Add("label", key+"="+value)
+	}
+	var sbs []Sandbox
+	if err := c.get(ctx, "/api/v1/sandboxes?"+query.Encode(), &sbs); err != nil {
 		return nil, err
 	}
 	return sbs, nil
@@ -401,11 +443,10 @@ func (c *Client) setHeaders(req *http.Request) {
 
 func (c *Client) parseError(resp *http.Response) error {
 	body, _ := io.ReadAll(resp.Body)
-	var errResp struct {
-		Error string `json:"error"`
+	apiErr := &APIError{}
+	if json.Unmarshal(body, apiErr) != nil || apiErr.Message == "" {
+		apiErr = &APIError{Message: string(body)}
 	}
-	if json.Unmarshal(body, &errResp) == nil && errResp.Error != "" {
-		return fmt.Errorf("API error (%d): %s", resp.StatusCode, errResp.Error)
-	}
-	return fmt.Errorf("API error (%d): %s", resp.StatusCode, string(body))
+	apiErr.StatusCode = resp.StatusCode
+	return apiErr
 }

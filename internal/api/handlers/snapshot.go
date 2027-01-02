@@ -45,7 +45,7 @@ func (h *SnapshotHandler) Create(w http.ResponseWriter, r *http.Request) {
 		if writeKeptError(w, err) {
 			return
 		}
-		writeError(w, http.StatusInternalServerError, err.Error())
+		writeFailure(w, http.StatusInternalServerError, err, err.Error())
 		return
 	}
 
@@ -58,7 +58,7 @@ func (h *SnapshotHandler) List(w http.ResponseWriter, r *http.Request) {
 
 	snapshots, err := h.engine.ListSnapshots(r.Context(), id)
 	if err != nil {
-		writeError(w, http.StatusInternalServerError, err.Error())
+		writeFailure(w, http.StatusInternalServerError, err, err.Error())
 		return
 	}
 
@@ -78,7 +78,7 @@ func (h *SnapshotHandler) Restore(w http.ResponseWriter, r *http.Request) {
 			writeError(w, http.StatusNotFound, "snapshot not found")
 			return
 		}
-		writeError(w, http.StatusInternalServerError, err.Error())
+		writeFailure(w, http.StatusInternalServerError, err, err.Error())
 		return
 	}
 
@@ -94,7 +94,7 @@ func (h *SnapshotHandler) Delete(w http.ResponseWriter, r *http.Request) {
 			writeError(w, http.StatusNotFound, "snapshot not found")
 			return
 		}
-		writeError(w, http.StatusInternalServerError, err.Error())
+		writeFailure(w, http.StatusInternalServerError, err, err.Error())
 		return
 	}
 

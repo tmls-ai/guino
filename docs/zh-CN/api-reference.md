@@ -121,8 +121,10 @@ Content-Type: application/json
 ### 列出沙箱
 
 ```
-GET /api/v1/sandboxes
+GET /api/v1/sandboxes[?label=key=value]
 ```
+
+`label` 可以重复；只列出带有全部所给标签的沙箱。第一个 `=` 分隔键和值。不含 `=` 或键为空的 `label` 返回 `400`。支持该过滤的服务器在 `features` 中包含 `label_filter`。
 
 响应 `200 OK`：
 ```json
@@ -210,7 +212,7 @@ Content-Type: application/json
 错误响应：
 - `400` — 无效请求（空命令）
 - `404` — 沙箱未找到
-- `408`：命令未在超时时间内结束。响应包含 `error` 以及此前的 `stdout` 和 `stderr`。进程可能仍在沙箱中运行，请勿让 HTTP 客户端自动重试
+- `408`：命令未在超时时间内结束。响应包含 `error`、`"code": "exec_timeout"` 以及此前的 `stdout` 和 `stderr`。进程可能仍在沙箱中运行，请勿让 HTTP 客户端自动重试
 - `409` — 沙箱未在运行
 
 两个输出流合计最多保留 16 MiB。超出时命令仍会运行至结束，响应包含输出的开头部分、`"truncated": true`，并在 `stderr` 末尾附上一行说明。
@@ -451,8 +453,25 @@ GET    /api/v1/resources                           → 主机内存与压力
 所有错误遵循统一格式：
 
 ```json
-{"error": "错误描述"}
+{"error": "错误描述", "code": "not_found"}
 ```
+
+部分错误还带有 `code`：一个简短且稳定的名称，供程序判断；`error` 中的文字是给人看的。没有对应名称的错误（认证、速率限制、内部错误）不带 `code`。
+
+| `code` | 状态码 | 含义 |
+|--------|--------|------|
+| `invalid_input` | `400`、`422` | 请求有误，或主机目录挂载被拒绝 |
+| `not_found` | `404` | 沙箱、快照、会话或文件不存在 |
+| `not_running` | `409` | 沙箱未在运行 |
+| `container_missing` | `409` | 保留沙箱的容器已不存在 |
+| `name_taken` | `409` | 已有同名沙箱 |
+| `draining` | `409` | 主机不再接收新沙箱 |
+| `sandbox_limit` | `429` | 已达到沙箱数量上限 |
+| `memory_pressure` | `503` | 主机内存不足 |
+| `disk_full` | `503` | Docker 所在磁盘将满 |
+| `image_missing` | `422` | 主机上没有该沙箱镜像 |
+| `exec_timeout` | `408` | 命令未在超时时间内结束 |
+| `restore_key_not_found` | `422` | `restore_key` 下没有已保存的状态 |
 
 | 状态码 | 含义 |
 |--------|------|
