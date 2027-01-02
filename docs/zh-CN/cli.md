@@ -50,10 +50,10 @@ guino serve --config production.yaml
 guino create
 
 # 自定义镜像和超时
-guino create --image python:3.12 --timeout 3600
+guino create --image ubuntu:24.04 --timeout 3600
 
 # 资源限制
-guino create --image node:20 --memory 268435456 --cpu 500000000
+guino create --image ubuntu:24.04 --memory 268435456 --cpu 500000000
 ```
 
 参数：`--image`、`--timeout`、`--cpu`、`--memory`
