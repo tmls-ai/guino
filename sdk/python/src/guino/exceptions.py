@@ -9,6 +9,12 @@ class GuinoError(Exception):
     def __init__(self, message: str, status_code: int | None = None) -> None:
         self.message = message
         self.status_code = status_code
+        # Names the failure, such as "not_found"; None when the server gives it no name.
+        self.code: str | None = None
+        # What an exec that timed out (408) had printed until then.
+        self.stdout = ""
+        self.stderr = ""
+        self.truncated = False
         super().__init__(message)
 
 

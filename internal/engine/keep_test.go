@@ -259,7 +259,9 @@ func TestKeep_SurvivesRestart(t *testing.T) {
 	}
 	ctx := context.Background()
 	eng := open()
-	kept, err := eng.CreateSandbox(ctx, keepConfig("shop"))
+	labelled := keepConfig("shop")
+	labelled.Labels = map[string]string{"app": "shop"}
+	kept, err := eng.CreateSandbox(ctx, labelled)
 	require.NoError(t, err)
 	plain, err := eng.CreateSandbox(ctx, runtime.SandboxConfig{})
 	require.NoError(t, err)
@@ -273,6 +275,7 @@ func TestKeep_SurvivesRestart(t *testing.T) {
 	got, err := eng.GetSandbox(kept.ID)
 	require.NoError(t, err)
 	assert.Equal(t, "shop", got.Config.Name)
+	assert.Equal(t, map[string]string{"app": "shop"}, got.Config.Labels)
 	_, err = eng.Exec(ctx, kept.ID, runtime.ExecOpts{Cmd: []string{"true"}})
 	require.NoError(t, err)
 	_, err = eng.CreateSandbox(ctx, keepConfig("shop"))

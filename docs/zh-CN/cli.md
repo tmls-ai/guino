@@ -60,7 +60,7 @@ guino create --image node:20 --memory 268435456 --cpu 500000000
 
 ### `guino ls`
 
-列出所有沙箱。
+列出所有沙箱。`--label key=value` 只列出带该标签的沙箱，可重复使用，需全部匹配。
 
 ```
 ID                     IMAGE           STATUS    AGE

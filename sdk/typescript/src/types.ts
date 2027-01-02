@@ -78,6 +78,8 @@ export interface SandboxConfig {
    * value may only INCREASE isolation, never decrease it.
    */
   network_mode?: "" | "none";
+  /** Your own tags, to find the sandbox by later. */
+  labels?: Record<string, string>;
 }
 
 /** Options for executing a command inside a sandbox. */
@@ -107,6 +109,8 @@ export interface SandboxInfo {
   expires_at?: string;
   /** Port mappings for the sandbox. */
   ports?: PortMapping[];
+  /** The labels the sandbox was created with. */
+  labels?: Record<string, string>;
 }
 
 /** Result of a synchronous command execution. */
@@ -256,4 +260,9 @@ export interface S3ExportResponse {
 /** Error response from the API. */
 export interface ApiErrorResponse {
   error: string;
+  code?: string;
+  /** With `stderr` and `truncated`: the output of an exec that timed out. */
+  stdout?: string;
+  stderr?: string;
+  truncated?: boolean;
 }

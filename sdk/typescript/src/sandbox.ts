@@ -11,13 +11,42 @@ import type {
 
 /** Error thrown when an API request fails. */
 export class GuinoError extends Error {
+  /** Names the failure, such as "not_found"; absent when the server gives it no name. */
+  readonly code?: string;
+  /** What an exec that timed out (408) had printed on stdout until then. */
+  readonly stdout?: string;
+  /** What an exec that timed out (408) had printed on stderr until then. */
+  readonly stderr?: string;
+  /** True when that output was longer than the server keeps. */
+  readonly truncated?: boolean;
+
   constructor(
     public readonly statusCode: number,
     message: string,
+    body: Partial<ApiErrorResponse> = {},
   ) {
     super(message);
     this.name = "GuinoError";
+    this.code = body.code;
+    this.stdout = body.stdout;
+    this.stderr = body.stderr;
+    this.truncated = body.truncated;
   }
+}
+
+async function apiError(response: Response): Promise<GuinoError> {
+  let message = `API error (${response.status})`;
+  let body: ApiErrorResponse | undefined;
+  try {
+    body = (await response.json()) as ApiErrorResponse;
+    if (body.error) {
+      message = `API error (${response.status}): ${body.error}`;
+    }
+  } catch {
+    // If we cannot parse JSON, use the status text
+    message = `API error (${response.status}): ${response.statusText}`;
+  }
+  return new GuinoError(response.status, message, body ?? {});
 }
 
 /** Internal HTTP helper shared by manager and sandbox instances. */
@@ -47,17 +76,7 @@ class HttpClient {
     const response = await fetch(url, init);
 
     if (!response.ok) {
-      let message = `API error (${response.status})`;
-      try {
-        const errBody = (await response.json()) as ApiErrorResponse;
-        if (errBody.error) {
-          message = `API error (${response.status}): ${errBody.error}`;
-        }
-      } catch {
-        // If we cannot parse JSON, use the status text
-        message = `API error (${response.status}): ${response.statusText}`;
-      }
-      throw new GuinoError(response.status, message);
+      throw await apiError(response);
     }
 
     return response.json() as Promise<T>;
@@ -71,16 +90,7 @@ class HttpClient {
     });
 
     if (!response.ok) {
-      let message = `API error (${response.status})`;
-      try {
-        const errBody = (await response.json()) as ApiErrorResponse;
-        if (errBody.error) {
-          message = `API error (${response.status}): ${errBody.error}`;
-        }
-      } catch {
-        message = `API error (${response.status}): ${response.statusText}`;
-      }
-      throw new GuinoError(response.status, message);
+      throw await apiError(response);
     }
 
     return response.arrayBuffer();
@@ -106,16 +116,7 @@ class HttpClient {
     });
 
     if (!response.ok) {
-      let message = `API error (${response.status})`;
-      try {
-        const errBody = (await response.json()) as ApiErrorResponse;
-        if (errBody.error) {
-          message = `API error (${response.status}): ${errBody.error}`;
-        }
-      } catch {
-        message = `API error (${response.status}): ${response.statusText}`;
-      }
-      throw new GuinoError(response.status, message);
+      throw await apiError(response);
     }
   }
 
@@ -127,16 +128,7 @@ class HttpClient {
     });
 
     if (!response.ok) {
-      let message = `API error (${response.status})`;
-      try {
-        const errBody = (await response.json()) as ApiErrorResponse;
-        if (errBody.error) {
-          message = `API error (${response.status}): ${errBody.error}`;
-        }
-      } catch {
-        message = `API error (${response.status}): ${response.statusText}`;
-      }
-      throw new GuinoError(response.status, message);
+      throw await apiError(response);
     }
   }
 }
@@ -160,11 +152,15 @@ export class Sandbox {
   /** When this sandbox was created. */
   readonly createdAt: string;
 
+  /** The labels this sandbox was created with. */
+  readonly labels: Record<string, string>;
+
   constructor(info: SandboxInfo, http: HttpClient) {
     this.id = info.id;
     this.image = info.image;
     this.status = info.status;
     this.createdAt = info.created_at;
+    this.labels = info.labels ?? {};
     this.http = http;
   }
 
@@ -344,7 +340,7 @@ export class SandboxManager {
     if (!this.features.has(feature)) {
       throw new GuinoError(
         0,
-        `server does not advertise the "${feature}" feature; upgrade Guino or omit network_mode`,
+        `server does not advertise the "${feature}" feature; upgrade Guino or omit ${feature}`,
       );
     }
   }
@@ -367,13 +363,19 @@ export class SandboxManager {
   }
 
   /**
-   * List all sandboxes.
+   * List sandboxes.
+   * @param options - `labels` lists only the sandboxes that carry every one of them.
    * @returns Array of Sandbox instances.
    */
-  async list(): Promise<Sandbox[]> {
+  async list(options?: { labels?: Record<string, string> }): Promise<Sandbox[]> {
+    const query = new URLSearchParams(
+      Object.entries(options?.labels ?? {}).map(([k, v]) => ["label", `${k}=${v}`]),
+    ).toString();
+    // A server without the filter would ignore it and list every sandbox.
+    if (query) await this.requireFeature("label_filter");
     const infos = await this.http.request<SandboxInfo[]>(
       "GET",
-      "/api/v1/sandboxes",
+      query ? `/api/v1/sandboxes?${query}` : "/api/v1/sandboxes",
     );
     return infos.map((info) => new Sandbox(info, this.http));
   }

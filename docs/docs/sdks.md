@@ -60,6 +60,7 @@ c.DestroySandbox(ctx, restored.ID)
 | `CreateSandbox(ctx, config)` | Create a new sandbox |
 | `GetSandbox(ctx, id)` | Get sandbox details |
 | `ListSandboxes(ctx)` | List all sandboxes |
+| `ListSandboxesByLabel(ctx, labels)` | List the sandboxes that carry every label |
 | `StopSandbox(ctx, id)` | Stop a sandbox |
 | `DestroySandbox(ctx, id)` | Destroy a sandbox |
 | `Exec(ctx, id, opts)` | Execute a command |
@@ -132,6 +133,61 @@ async def main():
 
 asyncio.run(main())
 ```
+
+## Labels
+
+Set `labels` when you create a sandbox (`Labels` in Go) and list by them later; a sandbox must carry all of them. The server must have the `label_filter` feature, else the call fails.
+
+```go
+sbs, err := c.ListSandboxesByLabel(ctx, map[string]string{"app": "web"})
+```
+
+```typescript
+const sandboxes = await guino.sandbox.list({ labels: { app: 'web' } });
+```
+
+```python
+sandboxes = client.sandbox.list(labels={"app": "web"})  # or alist
+```
+
+## Errors
+
+A failed call raises an error with the HTTP status, the `code` and the message: `*client.APIError` in Go (`StatusCode`, `Code`, `Message`), `GuinoError` in TypeScript (`statusCode`, `code`, `message`) and in Python (`status_code`, `code`, `message`).
+
+```go
+var apiErr *client.APIError
+if errors.As(err, &apiErr) && apiErr.Code == "exec_timeout" {
+    fmt.Println(apiErr.Stdout) // what the command printed until then
+}
+```
+
+```typescript
+if (error instanceof GuinoError && error.code === 'not_found') { /* ... */ }
+```
+
+```python
+try:
+    sandbox.exec(["make"], timeout=60)
+except GuinoError as e:
+    if e.code != "exec_timeout":
+        raise
+    print(e.stdout)
+```
+
+| `code` | Status | Meaning |
+|--------|--------|---------|
+| `invalid_input` | `400`, `422` | The request is wrong, or a host bind was refused |
+| `not_found` | `404` | No such sandbox, snapshot, session or file |
+| `not_running` | `409` | The sandbox is not running |
+| `container_missing` | `409` | The container of a kept sandbox is gone |
+| `name_taken` | `409` | A sandbox with this name exists |
+| `draining` | `409` | The host takes no new sandboxes |
+| `sandbox_limit` | `429` | The sandbox limit is reached |
+| `memory_pressure` | `503` | The host is low on memory |
+| `disk_full` | `503` | Docker's disk is nearly full |
+| `image_missing` | `422` | The sandbox image is not present on the host |
+| `exec_timeout` | `408` | The command did not end within its timeout |
+| `restore_key_not_found` | `422` | No saved state under `restore_key` |
 
 ## Network mode & ports
 

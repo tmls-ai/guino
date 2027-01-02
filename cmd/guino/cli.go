@@ -99,7 +99,7 @@ func createCmd() *cobra.Command {
 }
 
 func lsCmd() *cobra.Command {
-	return &cobra.Command{
+	cmd := &cobra.Command{
 		Use:   "ls",
 		Short: "List sandboxes",
 		RunE: func(cmd *cobra.Command, _ []string) error {
@@ -108,7 +108,20 @@ func lsCmd() *cobra.Command {
 				return err
 			}
 
-			sandboxes, err := c.ListSandboxes(context.Background())
+			pairs, _ := cmd.Flags().GetStringArray("label")
+			labels := map[string]string{}
+			for _, pair := range pairs {
+				key, value, ok := strings.Cut(pair, "=")
+				if !ok || key == "" {
+					return fmt.Errorf("--label %q: want key=value", pair)
+				}
+				if old, twice := labels[key]; twice && old != value {
+					return fmt.Errorf("--label %q: a sandbox has one value per key", pair)
+				}
+				labels[key] = value
+			}
+
+			sandboxes, err := c.ListSandboxesByLabel(context.Background(), labels)
 			if err != nil {
 				return err
 			}
@@ -127,6 +140,8 @@ func lsCmd() *cobra.Command {
 			return nil
 		},
 	}
+	cmd.Flags().StringArray("label", nil, "list only sandboxes with this label, key=value (repeatable, all must match)")
+	return cmd
 }
 
 func execCmd() *cobra.Command {

@@ -154,8 +154,10 @@ Error responses:
 ### List Sandboxes
 
 ```
-GET /api/v1/sandboxes
+GET /api/v1/sandboxes[?label=key=value]
 ```
+
+`label` may be repeated; a sandbox is listed when it carries all of them. The first `=` splits key from value. A `label` without `=` or with an empty key answers `400`. A server that has the filter lists `label_filter` in its `features`.
 
 Response `200 OK`:
 ```json
@@ -358,12 +360,13 @@ When the timeout passes first, the answer is `408` with the output so far:
 ```json
 {
   "error": "command timed out and may still be running in the sandbox",
+  "code": "exec_timeout",
   "stdout": "first lines\n",
   "stderr": ""
 }
 ```
 
-The Go, Python and TypeScript clients raise an error with the `error` text only; the output so far is in the raw answer. The `fetch` of Node.js gives up after 300 seconds on its own, so give a command less than that from TypeScript.
+The error of the Go, Python and TypeScript clients carries the output so far in `stdout`, `stderr` and `truncated` (`Stdout`, `Stderr` and `Truncated` in Go). The `fetch` of Node.js gives up after 300 seconds on its own, so give a command less than that from TypeScript.
 
 The process itself is not ended and no longer keeps the sandbox from expiring. Do not let an HTTP client repeat a `408` on its own: the command would run twice. For work that takes longer than five minutes use a session.
 
@@ -863,9 +866,27 @@ All errors follow a consistent format:
 
 ```json
 {
-  "error": "description of what went wrong"
+  "error": "description of what went wrong",
+  "code": "not_found"
 }
 ```
+
+Some errors also carry a `code`, a short stable name for a program to act on; the text in `error` is for people. An error without one of these names (authentication, rate limit, internal errors) has no `code`.
+
+| `code` | Status | Meaning |
+|--------|--------|---------|
+| `invalid_input` | `400`, `422` | The request is wrong, or a host bind was refused |
+| `not_found` | `404` | No such sandbox, snapshot, session or file |
+| `not_running` | `409` | The sandbox is not running |
+| `container_missing` | `409` | The container of a kept sandbox is gone |
+| `name_taken` | `409` | A sandbox with this name exists |
+| `draining` | `409` | The host takes no new sandboxes |
+| `sandbox_limit` | `429` | The sandbox limit is reached |
+| `memory_pressure` | `503` | The host is low on memory |
+| `disk_full` | `503` | Docker's disk is nearly full |
+| `image_missing` | `422` | The sandbox image is not present on the host |
+| `exec_timeout` | `408` | The command did not end within its timeout |
+| `restore_key_not_found` | `422` | No saved state under `restore_key` |
 
 | Status | Meaning |
 |--------|---------|

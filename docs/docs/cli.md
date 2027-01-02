@@ -42,9 +42,10 @@ Creation prints the sandbox ID. `--timeout` takes seconds (`3600`) or a duration
 
 ```bash
 guino ls
+guino ls --label app=web --label env=test
 ```
 
-Prints a table with `ID`, `IMAGE`, `STATUS` and `AGE`.
+Prints a table with `ID`, `IMAGE`, `STATUS` and `AGE`. `--label key=value` lists only the sandboxes with that label; repeat it to require several.
 
 ## guino exec
 
