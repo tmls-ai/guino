@@ -22,6 +22,16 @@ Everything runs on infrastructure you control. Once the binary and required cont
 
 **Release status:** build from source today. Guino binaries and npm/PyPI packages are not published yet; `v0.1.0` is planned. Follow the [installation guide](docs/docs/installation.md) to get started.
 
+## Who it is for
+
+Guino is for a developer or a small trusted team who run the code of AI agents on their own machine or server.
+
+It does not:
+
+- isolate hostile tenants from each other: sandboxes share the host kernel (see [Isolation and security](#isolation-and-security));
+- offer a hosted service: you run it, on your own Docker daemon;
+- keep every sandbox when it stops. Stopping `guino serve` destroys each sandbox that has no `state` target and was not created with `keep`. When `guino mcp` ends, it does the same to the sandboxes of its session. `keep` and `state` are [REST API](docs/api-reference.md#kept-sandboxes) settings.
+
 ## How Guino fits
 
 <p align="center">
