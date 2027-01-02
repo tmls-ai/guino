@@ -92,7 +92,7 @@ POST /api/v1/sandboxes
 
 **S3 sync modes:**
 
-- **`hooks`** — Auto-download on create, auto-upload on destroy
+- **`hooks`** — Auto-download on create, auto-upload before a stop and on destroy
 - **`on_demand`** — Manual import/export via API endpoints
 
 Mode `fuse` (mounting the bucket) is not supported and answers `400`.
@@ -406,6 +406,7 @@ Some errors also carry a `code`, a short stable name for a program to act on; th
 | `invalid_input` | `400`, `422` | The request is wrong, or a host bind was refused |
 | `not_found` | `404` | No such sandbox, snapshot, session or file |
 | `not_running` | `409` | The sandbox is not running |
+| `upload_failed` | `502` | A stop with S3 mode `hooks`: the files were not uploaded, the sandbox was not stopped |
 | `container_missing` | `409` | The container of a kept sandbox is gone |
 | `busy` | `409` | Another operation on the sandbox is running; try again |
 | `archiving` | `409` | The sandbox is being archived and will not run again |

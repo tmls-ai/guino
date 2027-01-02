@@ -54,6 +54,7 @@ var errorCodes = []struct {
 	{engine.ErrInUse, "in_use"},
 	{engine.ErrNoState, "no_state"},
 	{runtime.ErrContainerNotRunning, "not_running"},
+	{engine.ErrNotUploaded, "upload_failed"},
 	{engine.ErrDraining, "draining"},
 	{engine.ErrLimitReached, "sandbox_limit"},
 	{engine.ErrPressureTooHigh, "memory_pressure"},
@@ -179,6 +180,8 @@ func writeKeptError(w http.ResponseWriter, err error) bool {
 		writeFailure(w, http.StatusConflict, err, engine.ErrContainerMissing.Error())
 	case errors.Is(err, engine.ErrBusy), errors.Is(err, engine.ErrArchiving):
 		writeFailure(w, http.StatusConflict, err, err.Error())
+	case errors.Is(err, engine.ErrNotUploaded):
+		writeFailure(w, http.StatusBadGateway, err, engine.ErrNotUploaded.Error())
 	case errors.Is(err, engine.ErrNotRunning), errors.Is(err, runtime.ErrContainerNotRunning):
 		writeFailure(w, http.StatusConflict, err, "sandbox is not running")
 	default:

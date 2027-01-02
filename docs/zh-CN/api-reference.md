@@ -466,6 +466,7 @@ GET    /api/v1/resources                           → 主机内存与压力
 | `invalid_input` | `400`、`422` | 请求有误，或主机目录挂载被拒绝 |
 | `not_found` | `404` | 沙箱、快照、会话或文件不存在 |
 | `not_running` | `409` | 沙箱未在运行 |
+| `upload_failed` | `502` | 使用 S3 `hooks` 模式停止沙箱时文件上传失败，沙箱未被停止 |
 | `container_missing` | `409` | 保留沙箱的容器已不存在 |
 | `busy` | `409` | 沙箱正在执行另一项操作，请重试 |
 | `archiving` | `409` | 沙箱正在归档，不会再运行 |

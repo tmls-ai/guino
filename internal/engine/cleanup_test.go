@@ -3,6 +3,7 @@ package engine
 import (
 	"context"
 	"errors"
+	"fmt"
 	"testing"
 	"time"
 
@@ -22,6 +23,11 @@ type hookRuntime struct {
 	createErr  error
 	onSnapshot func()
 	listing    []runtime.FileInfo
+	listErr    error
+	subErr     error // listing any folder below the sync path
+	readErr    error
+	statErr    error
+	info       *runtime.SandboxInfo
 }
 
 func (f *hookRuntime) Create(ctx context.Context, id string, cfg runtime.SandboxConfig) error {
@@ -37,8 +43,35 @@ func (f *hookRuntime) Create(ctx context.Context, id string, cfg runtime.Sandbox
 	return f.createErr
 }
 
-func (f *hookRuntime) ListDir(context.Context, string, string) ([]runtime.FileInfo, error) {
-	return f.listing, nil
+func (f *hookRuntime) ListDir(_ context.Context, _, path string) ([]runtime.FileInfo, error) {
+	if f.subErr != nil {
+		if path == "/home/sandbox" {
+			return []runtime.FileInfo{{Name: "sub", Path: path + "/sub", IsDir: true}}, nil
+		}
+		return nil, f.subErr
+	}
+	return f.listing, f.listErr
+}
+
+func (f *hookRuntime) ReadFile(ctx context.Context, id, path string) ([]byte, error) {
+	if f.readErr != nil {
+		return nil, f.readErr
+	}
+	return f.MockRuntime.ReadFile(ctx, id, path)
+}
+
+func (f *hookRuntime) Stat(ctx context.Context, id, path string) (*runtime.FileInfo, error) {
+	if f.statErr != nil {
+		return nil, f.statErr
+	}
+	return f.MockRuntime.Stat(ctx, id, path)
+}
+
+func (f *hookRuntime) Info(ctx context.Context, id string) (*runtime.SandboxInfo, error) {
+	if f.info != nil {
+		return f.info, nil
+	}
+	return f.MockRuntime.Info(ctx, id)
 }
 
 func (f *hookRuntime) Snapshot(ctx context.Context, id, name string) (*runtime.SnapshotInfo, error) {
@@ -186,4 +219,69 @@ func TestS3HookCleanup_SyncPathIsAFile(t *testing.T) {
 		assert.Contains(t, f.objects, "machines/p/a.txt")
 		assert.NotContains(t, f.objects, "machines/p/")
 	})
+}
+
+// A stop uploads before it stops, and does not stop when S3 refuses a file.
+func TestStop_UploadsFirst(t *testing.T) {
+	env := newStateEnv(t, 1)
+	eng, rt := newHookEngine(t, env)
+	ctx := context.Background()
+	sb, err := eng.CreateSandbox(ctx, hooksConfig())
+	require.NoError(t, err)
+	rt.listing = []runtime.FileInfo{{Path: "/home/sandbox/a.txt"}}
+
+	env.s3.set(func(f *fakeS3) { f.putStatus = 403 })
+	require.ErrorIs(t, eng.StopSandbox(ctx, sb.ID), ErrNotUploaded)
+	assert.False(t, env.mock.Stopped[sb.ID])
+
+	env.s3.set(func(f *fakeS3) { f.putStatus = 0 })
+	env.mock.StopFn = func(string) error {
+		_, uploaded := env.s3.object("machines/a.txt")
+		assert.True(t, uploaded, "stopped before the upload")
+		return nil
+	}
+	require.NoError(t, eng.StopSandbox(ctx, sb.ID))
+	assert.True(t, env.mock.Stopped[sb.ID])
+}
+
+// What the upload could not do decides whether the stop goes on.
+func TestStop_WhenAnUploadFails(t *testing.T) {
+	changing := fmt.Errorf("ls: %w", runtime.ErrFileNotFound)
+	for name, c := range map[string]struct {
+		listErr, readErr, statErr error
+		subErr                    error
+		info                      runtime.SandboxInfo
+		mode                      string
+		refused                   bool
+	}{
+		"a read that ran out of time":   {readErr: context.DeadlineExceeded, refused: true},
+		"a file nobody may read":        {readErr: runtime.ErrUnreadable},
+		"a file that went away":         {readErr: runtime.ErrFileNotFound},
+		"a pipe is not read":            {readErr: context.DeadlineExceeded, mode: "prw-r--r--"},
+		"a folder that keeps changing":  {listErr: changing, refused: true},
+		"a changing folder in it":       {subErr: changing, refused: true},
+		"a folder in it that went":      {subErr: changing, statErr: runtime.ErrFileNotFound},
+		"no folder":                     {listErr: changing, statErr: runtime.ErrFileNotFound},
+		"a program that ended":          {listErr: runtime.ErrContainerNotRunning, info: runtime.SandboxInfo{Status: runtime.StatusStopped}},
+		"a container paused by someone": {listErr: runtime.ErrContainerNotRunning, info: runtime.SandboxInfo{Status: runtime.StatusStopped, Paused: true}, refused: true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			env := newStateEnv(t, 1)
+			eng, rt := newHookEngine(t, env)
+			sb, err := eng.CreateSandbox(context.Background(), hooksConfig())
+			require.NoError(t, err)
+			rt.listing = []runtime.FileInfo{{Path: "/home/sandbox/a", Mode: c.mode}}
+			rt.listErr, rt.readErr, rt.statErr, rt.subErr = c.listErr, c.readErr, c.statErr, c.subErr
+			if c.info.Status != "" {
+				rt.info = &c.info
+			}
+			err = eng.StopSandbox(context.Background(), sb.ID)
+			if c.refused {
+				require.ErrorIs(t, err, ErrNotUploaded)
+			} else {
+				require.NoError(t, err)
+			}
+			assert.Equal(t, !c.refused, env.mock.Stopped[sb.ID])
+		})
+	}
 }

@@ -39,6 +39,7 @@ func TestErrorCodes(t *testing.T) {
 		"container missing": {kept(engine.ErrContainerMissing), 409, `{"code":"container_missing","error":"` + engine.ErrContainerMissing.Error() + `"}`},
 		"archiving":         {kept(engine.ErrArchiving), 409, `{"code":"archiving","error":"op: ` + engine.ErrArchiving.Error() + `"}`},
 		"busy":              {kept(engine.ErrBusy), 409, `{"code":"busy","error":"op: ` + engine.ErrBusy.Error() + `"}`},
+		"not uploaded":      {kept(engine.ErrNotUploaded), 502, `{"code":"upload_failed","error":"` + engine.ErrNotUploaded.Error() + `"}`},
 		"in use":            {cause(409, engine.ErrInUse), 409, `{"code":"in_use","error":"m"}`},
 		"no state":          {cause(409, engine.ErrNoState), 409, `{"code":"no_state","error":"m"}`},
 		"draining":          {kept(engine.ErrDraining), 409, `{"code":"draining","error":"draining"}`},

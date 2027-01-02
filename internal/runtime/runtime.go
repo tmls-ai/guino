@@ -27,6 +27,10 @@ var ErrIsDirectory = errors.New("path is a directory")
 // ErrSnapshotNotFound is a snapshot ID without an image.
 var ErrSnapshotNotFound = errors.New("snapshot not found")
 
+// ErrUnreadable is a file or folder that is there and cannot be read: no
+// permission, or too large. Trying again gives the same answer.
+var ErrUnreadable = errors.New("cannot be read")
+
 // ErrContainerNotRunning is an exec the container refused because it was not
 // running (Docker answers a conflict for a stopped, restarting or paused one).
 // Nothing ran, so the caller may start the container and try again.

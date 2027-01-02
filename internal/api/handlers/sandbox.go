@@ -228,7 +228,10 @@ func (h *SandboxHandler) Get(w http.ResponseWriter, r *http.Request) {
 // Delete handles DELETE /api/v1/sandboxes/{id}.
 func (h *SandboxHandler) Delete(w http.ResponseWriter, r *http.Request) {
 	id := chi.URLParam(r, "id")
-	if err := h.engine.DestroySandbox(r.Context(), id); err != nil {
+	err := h.engine.DestroySandbox(r.Context(), id)
+	// An upload to S3 may have taken longer than the server's WriteTimeout.
+	_ = http.NewResponseController(w).SetWriteDeadline(time.Now().Add(execWriteTimeout))
+	if err != nil {
 		if errors.Is(err, engine.ErrNotFound) {
 			writeError(w, http.StatusNotFound, "sandbox not found")
 			return
@@ -247,7 +250,10 @@ func (h *SandboxHandler) Delete(w http.ResponseWriter, r *http.Request) {
 // Stop handles POST /api/v1/sandboxes/{id}/stop.
 func (h *SandboxHandler) Stop(w http.ResponseWriter, r *http.Request) {
 	id := chi.URLParam(r, "id")
-	if err := h.engine.StopSandbox(r.Context(), id); err != nil {
+	err := h.engine.StopSandbox(r.Context(), id)
+	// An upload to S3 may have taken longer than the server's WriteTimeout.
+	_ = http.NewResponseController(w).SetWriteDeadline(time.Now().Add(execWriteTimeout))
+	if err != nil {
 		if errors.Is(err, engine.ErrNotFound) {
 			writeError(w, http.StatusNotFound, "sandbox not found")
 			return
