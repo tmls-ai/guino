@@ -19,15 +19,15 @@ from guino import Guino
 client = Guino("http://localhost:8080", api_key="your-key")
 
 # Create a sandbox
-sandbox = client.sandbox.create(image="python:3.12-slim")
+sandbox = client.sandbox.create(image="ubuntu:24.04")
 
 # Execute a command
-result = sandbox.exec(["python3", "-c", "print('Hello from Guino!')"])
+result = sandbox.exec(["echo", "Hello from Guino!"])
 print(result.stdout)  # Hello from Guino!
 
 # Read/write files
-sandbox.write_file("/tmp/hello.py", "print('hello world')")
-content = sandbox.read_file("/tmp/hello.py")
+sandbox.write_file("/tmp/hello.txt", "hello world")
+content = sandbox.read_file("/tmp/hello.txt")
 
 # List files
 files = sandbox.list_files("/tmp")
@@ -45,7 +45,7 @@ from guino import Guino
 async def main():
     client = Guino("http://localhost:8080", api_key="your-key")
 
-    sandbox = await client.sandbox.acreate(image="ubuntu:22.04")
+    sandbox = await client.sandbox.acreate(image="ubuntu:24.04")
     result = await sandbox.aexec(["echo", "async works!"])
     print(result.stdout)
     await sandbox.adestroy()
@@ -62,7 +62,7 @@ client = Guino("http://localhost:8080")
 
 # Persistent volume
 sandbox = client.sandbox.create(
-    image="ubuntu:22.04",
+    image="ubuntu:24.04",
     storage=StorageConfig(
         volumes=[VolumeMount(name="my-data", mount_path="/data")]
     ),

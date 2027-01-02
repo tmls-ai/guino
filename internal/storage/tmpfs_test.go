@@ -49,7 +49,7 @@ func TestBuildTmpfsMap_DefaultsOnly(t *testing.T) {
 	require.NoError(t, err)
 	assert.Len(t, result, 2)
 	assert.Equal(t, "rw,noexec,nosuid,size=256m", result["/tmp"])
-	assert.Equal(t, "rw,noexec,nosuid,size=512m", result["/home/sandbox"])
+	assert.Equal(t, "rw,noexec,nosuid,size=512m,mode=1777", result["/home/sandbox"])
 }
 
 func TestBuildTmpfsMap_Override(t *testing.T) {
@@ -131,4 +131,19 @@ func TestParseSize_Zero(t *testing.T) {
 	_, err := ParseSize("0m")
 	assert.Error(t, err)
 	assert.Contains(t, err.Error(), "positive")
+}
+
+// A home is open to the image's user, whoever that is; nothing else changes.
+func TestBuildTmpfsMap_HomeIsWritableByTheImageUser(t *testing.T) {
+	defaults := config.DefaultConfig().Sandbox.DefaultTmpfs
+	result, err := BuildTmpfsMap(nil, defaults)
+	require.NoError(t, err)
+	assert.Equal(t, "rw,noexec,nosuid,size=512m,mode=1777", result["/home/sandbox"])
+	assert.Equal(t, "rw,noexec,nosuid,size=64m", result["/run"])
+
+	result, err = BuildTmpfsMap(&runtime.StorageConfig{Tmpfs: []runtime.TmpfsMount{
+		{Path: "/home/sandbox", Size: "1g", Options: "rw,exec,nosuid"},
+	}}, defaults)
+	require.NoError(t, err)
+	assert.Equal(t, "rw,exec,nosuid,size=1g,mode=1777", result["/home/sandbox"])
 }

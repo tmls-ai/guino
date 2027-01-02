@@ -315,6 +315,15 @@ func (e *Engine) applyMemoryHigh(ctx context.Context, id string, memoryHigh int6
 	}
 }
 
+// DefaultImage is the image of a sandbox that names none. It is empty on a nil
+// Engine, so tools can be listed without one.
+func (e *Engine) DefaultImage() string {
+	if e == nil {
+		return ""
+	}
+	return e.config.DefaultImage
+}
+
 // CreateSandbox creates and starts a new sandbox.
 func (e *Engine) CreateSandbox(ctx context.Context, cfg runtime.SandboxConfig) (_ *Sandbox, err error) {
 	// Single network-policy chokepoint: validates the per-sandbox request,

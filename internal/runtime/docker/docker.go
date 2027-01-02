@@ -6,7 +6,9 @@ import (
 	"fmt"
 	"log/slog"
 	"os"
+	"path"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync/atomic"
 	"time"
@@ -379,7 +381,13 @@ func buildContainerCreateSpec(id string, cfg runtime.SandboxConfig, networkID st
 		}
 	}
 
+	// The main process of a sandbox (`sleep infinity`, or the image's own
+	// command) need not collect orphans, and every zombie counts against the
+	// PID limit. Docker's init runs as PID 1 instead, reaps them and passes
+	// signals on to the command.
+	initProcess := true
 	hostCfg := &container.HostConfig{
+		Init:         &initProcess,
 		PortBindings: portBindings,
 		Resources: container.Resources{
 			NanoCPUs: cfg.CPU,
@@ -452,6 +460,9 @@ func (r *DockerRuntime) Create(ctx context.Context, id string, cfg runtime.Sandb
 		return err
 	}
 	hostCfg.LogConfig = disk.logs
+	if r.bringsInit(ctx, containerCfg) {
+		hostCfg.Init = nil
+	}
 
 	containerName := "den-" + id
 
@@ -480,6 +491,25 @@ func (r *DockerRuntime) Create(ctx context.Context, id string, cfg runtime.Sandb
 		}
 	}
 	return nil
+}
+
+// bringsInit reports whether the image starts an init of its own, such as
+// s6-overlay's /init or systemd. Those refuse to run unless they are PID 1. An
+// image that cannot be read counts as one without; the create call names it.
+func (r *DockerRuntime) bringsInit(ctx context.Context, cfg *container.Config) bool {
+	image, err := r.cli.ImageInspect(ctx, cfg.Image)
+	if err != nil || image.Config == nil {
+		return false
+	}
+	args := slices.Concat([]string(image.Config.Entrypoint), []string(cfg.Cmd))
+	if len(cfg.Cmd) == 0 {
+		args = slices.Concat([]string(image.Config.Entrypoint), []string(image.Config.Cmd))
+	}
+	if len(args) == 0 {
+		return false
+	}
+	name := path.Base(args[0])
+	return name == "init" || name == "systemd"
 }
 
 // assertNoNetwork enforces the none invariant. On breach it logs the full

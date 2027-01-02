@@ -28,15 +28,15 @@ import { Guino } from "@tmls-ai/guino";
 const client = new Guino({ url: "http://localhost:8080", apiKey: "your-key" });
 
 // Create a sandbox
-const sandbox = await client.sandbox.create({ image: "python:3.12-slim" });
+const sandbox = await client.sandbox.create({ image: "ubuntu:24.04" });
 
 // Execute a command
-const result = await sandbox.exec(["python3", "-c", "print('Hello from Guino!')"]);
+const result = await sandbox.exec(["echo", "Hello from Guino!"]);
 console.log(result.stdout); // Hello from Guino!
 
 // Read/write files
-await sandbox.writeFile("/tmp/hello.py", "print('hello world')");
-const content = await sandbox.readFile("/tmp/hello.py");
+await sandbox.writeFile("/tmp/hello.txt", "hello world");
+const content = await sandbox.readFile("/tmp/hello.txt");
 
 // List files
 const files = await sandbox.listFiles("/tmp");
@@ -54,7 +54,7 @@ const client = new Guino({ url: "http://localhost:8080" });
 
 // Persistent volume
 const sandbox = await client.sandbox.create({
-  image: "ubuntu:22.04",
+  image: "ubuntu:24.04",
   storage: {
     volumes: [{ name: "my-data", mount_path: "/data" }],
   },

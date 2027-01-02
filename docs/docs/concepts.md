@@ -12,7 +12,7 @@ REST execution returns stdout, stderr and an exit code. WebSocket execution stre
 
 ## Files
 
-File operations address absolute paths inside the sandbox. Root filesystems are read-only by default; `/tmp`, `/home/sandbox`, `/run` and `/var/tmp` use writable tmpfs mounts unless configured otherwise. Path validation rejects traversal and null bytes. Keep important output in a persistent volume or export it before cleanup.
+File operations address absolute paths inside the sandbox. Root filesystems are read-only by default; `/tmp`, `/home/sandbox`, `/run` and `/var/tmp` use writable tmpfs mounts unless configured otherwise. A tmpfs under `/home` has mode 1777, like `/tmp`, so the user of any image can write there. Docker's init process runs as PID 1 and starts the sandbox command, so finished orphan processes do not count against the PID limit. An image that starts its own `init` or `systemd` (s6-overlay images do) keeps it as PID 1. Path validation rejects traversal and null bytes. Keep important output in a persistent volume or export it before cleanup.
 
 ## Networking
 

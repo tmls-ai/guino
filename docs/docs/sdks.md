@@ -29,19 +29,19 @@ c := client.New("http://localhost:8080",
 
 // Create sandbox (timeout in seconds)
 sb, _ := c.CreateSandbox(ctx, client.SandboxConfig{
-    Image:   "python:3.12-slim",
+    Image:   "ubuntu:24.04",
     Timeout: 1800, // 30 minutes
 })
 
 // Execute command
 result, _ := c.Exec(ctx, sb.ID, client.ExecOpts{
-    Cmd: []string{"python3", "-c", "print('hello')"},
+    Cmd: []string{"echo", "hello"},
 })
 fmt.Println(result.Stdout)
 
 // File operations
-c.WriteFile(ctx, sb.ID, "/tmp/test.py", []byte(`print("world")`))
-content, _ := c.ReadFile(ctx, sb.ID, "/tmp/test.py")
+c.WriteFile(ctx, sb.ID, "/tmp/test.txt", []byte("world"))
+content, _ := c.ReadFile(ctx, sb.ID, "/tmp/test.txt")
 fmt.Println(string(content))
 
 // Snapshots
@@ -82,15 +82,15 @@ const guino = new Guino({
 
 // Create sandbox (timeout in seconds)
 const sandbox = await guino.sandbox.create({
-  image: 'python:3.12-slim',
+  image: 'ubuntu:24.04',
   timeout: 1800, // 30 minutes
 });
 
-const result = await sandbox.exec(['python3', '-c', 'print("hello")']);
+const result = await sandbox.exec(['echo', 'hello']);
 console.log(result.stdout);
 
-await sandbox.writeFile('/tmp/test.py', 'print("world")');
-const content = await sandbox.readFile('/tmp/test.py');
+await sandbox.writeFile('/tmp/test.txt', 'world');
+const content = await sandbox.readFile('/tmp/test.txt');
 
 // Snapshots
 const snapshot = await sandbox.snapshot('checkpoint');
@@ -107,7 +107,7 @@ from guino import Guino
 # Sync usage
 client = Guino("http://localhost:8080", api_key="your-api-key")
 
-sandbox = client.sandbox.create(image="ubuntu:22.04")
+sandbox = client.sandbox.create(image="ubuntu:24.04")
 result = sandbox.exec(["echo", "hello"])
 print(result.stdout)
 
@@ -124,7 +124,7 @@ from guino import Guino
 async def main():
     client = Guino("http://localhost:8080", api_key="your-api-key")
 
-    sandbox = await client.sandbox.acreate(image="ubuntu:22.04")
+    sandbox = await client.sandbox.acreate(image="ubuntu:24.04")
     result = await sandbox.aexec(["echo", "hello"])
     print(result.stdout)
 

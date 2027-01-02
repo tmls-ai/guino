@@ -112,3 +112,13 @@ func TestDaemonHost_ConfigDockerHostHasNoEffect(t *testing.T) {
 	assert.NotEqual(t, "tcp://config-was-here:2375", rt.DaemonHost())
 	assert.NotEmpty(t, rt.DaemonHost(), "a constructed moby client always has a host")
 }
+
+// Docker's init collects orphans, so they do not count against the PID limit.
+func TestBuildContainerCreateSpec_RunsAnInit(t *testing.T) {
+	for _, cfg := range []runtime.SandboxConfig{{}, {Cmd: []string{"sleep", "1"}}, {Keep: true, WritableRootfs: true}} {
+		_, hc, _, err := buildContainerCreateSpec("x", cfg, "den-net", runtime.NetworkModeInternal)
+		require.NoError(t, err)
+		require.NotNil(t, hc.Init)
+		assert.True(t, *hc.Init)
+	}
+}

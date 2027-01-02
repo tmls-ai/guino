@@ -60,7 +60,8 @@ func toolCreateSandbox(s *Server) ToolDef {
 	return ToolDef{
 		Name: "create_sandbox",
 		Description: `Create a new isolated Docker sandbox container. Returns a sandbox_id needed for all other tools.
-Use image='python:3.12' for Python, 'node:20' for Node.js, 'ubuntu:22.04' for general use.
+Guino never pulls images: an image must already be on the machine.
+Omit image to use the configured default, ` + fmt.Sprintf("%q", s.engine.DefaultImage()) + `.
 Sandbox auto-destroys after timeout (default from server config, typically 30min).
 Always call destroy_sandbox when done to free resources.
 Typical workflow: create_sandbox → exec/write_file → destroy_sandbox.`,
@@ -69,7 +70,7 @@ Typical workflow: create_sandbox → exec/write_file → destroy_sandbox.`,
 			"properties": map[string]any{
 				"image": map[string]any{
 					"type":        "string",
-					"description": "Container image to use (e.g. 'ubuntu:22.04'). Uses the server default if omitted.",
+					"description": fmt.Sprintf("Container image that is already on the machine (it is not pulled). Uses the server default %q if omitted.", s.engine.DefaultImage()),
 				},
 				"timeout": map[string]any{
 					"type":        "integer",

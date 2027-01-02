@@ -2,6 +2,7 @@ package storage
 
 import (
 	"fmt"
+	"path"
 	"regexp"
 	"strconv"
 	"strings"
@@ -125,6 +126,15 @@ func BuildTmpfsMap(storage *runtime.StorageConfig, defaults []config.TmpfsDefaul
 				return nil, fmt.Errorf("invalid tmpfs options for %q: %w", t.Path, err)
 			}
 			result[t.Path] = fmt.Sprintf("%s,size=%s", opts, t.Size)
+		}
+	}
+
+	// A tmpfs is owned by root and takes the mode of the directory under it, so
+	// a home made for its user alone (mode 750) would be closed to that user.
+	// Mode 1777, as on /tmp, works for whatever user the image runs as.
+	for at, opts := range result {
+		if strings.HasPrefix(path.Clean(at), "/home/") {
+			result[at] = opts + ",mode=1777"
 		}
 	}
 
