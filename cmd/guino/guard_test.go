@@ -379,3 +379,35 @@ func TestApplyNetworkGuards_ProbeErrorNoOverrideRefuses(t *testing.T) {
 	assert.Contains(t, stderr, netpolicy.MsgBindRefusal,
 		"the committed MsgBindRefusal must be written to stderr")
 }
+
+// A server with no settings starts without auth because its sandboxes have no
+// network. Opening the network alone must still be refused.
+func TestApplyNetworkGuards_NoSettings(t *testing.T) {
+	rt, err := docker.New()
+	require.NoError(t, err)
+	probe := fakeProbe(netpolicy.PlatformLinuxNativeDocker, nil)
+
+	require.NoError(t, applyNetworkGuardsWithProbe(context.Background(), rt, config.DefaultConfig(), quietLogger(), true, probe))
+
+	cfg := config.DefaultConfig()
+	cfg.Runtime.DefaultNetworkMode = "internal"
+	require.Error(t, applyNetworkGuardsWithProbe(context.Background(), rt, cfg, quietLogger(), true, probe))
+}
+
+// Sandboxes without network let an open address start without auth. Other
+// machines can still call the API, so the start says it.
+func TestApplyNetworkGuards_WarnsOfAnOpenAPIWithoutAuth(t *testing.T) {
+	rt, err := docker.New()
+	require.NoError(t, err)
+	probe := fakeProbe(netpolicy.PlatformLinuxNativeDocker, nil)
+	start := func(host string, auth bool) string {
+		var out strings.Builder
+		cfg := config.DefaultConfig()
+		cfg.Server.Host, cfg.Auth.Enabled = host, auth
+		require.NoError(t, applyNetworkGuardsWithProbe(context.Background(), rt, cfg, slog.New(slog.NewTextHandler(&out, nil)), true, probe))
+		return out.String()
+	}
+	assert.Contains(t, start("0.0.0.0", false), "without a key")
+	assert.NotContains(t, start("0.0.0.0", true), "without a key")
+	assert.NotContains(t, start("127.0.0.1", false), "without a key")
+}

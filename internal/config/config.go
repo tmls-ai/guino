@@ -27,6 +27,9 @@ type Config struct {
 	Log      LogConfig      `koanf:"log"`
 	S3       S3Config       `koanf:"s3"`
 	Resource ResourceConfig `koanf:"resource"`
+
+	// Set by Load when the file or environment names the key, for DefaultsNotice.
+	hostSet, networkModeSet bool
 }
 
 // ResourceConfig holds shared resource management settings.
@@ -64,8 +67,8 @@ type RuntimeConfig struct {
 	NetworkID  string `koanf:"network_id"`
 
 	// DefaultNetworkMode is the global default sandbox network mode:
-	// "internal" (default), "bridge", or "none". Empty is treated as
-	// "internal" for backward compatibility.
+	// "none" (default), "internal", or "bridge". An explicit empty value is
+	// treated as "internal" for backward compatibility.
 	DefaultNetworkMode string `koanf:"default_network_mode"`
 	// EgressProfile is "open" (default, and the historical behaviour) or
 	// "desktop", which blocks private, link-local and other special-purpose
@@ -204,7 +207,7 @@ type LogConfig struct {
 func DefaultConfig() *Config {
 	return &Config{
 		Server: ServerConfig{
-			Host:           "0.0.0.0",
+			Host:           "127.0.0.1",
 			Port:           8080,
 			AllowedOrigins: []string{"http://localhost:8080", "http://127.0.0.1:8080"},
 			RateLimitRPS:   10,
@@ -219,7 +222,7 @@ func DefaultConfig() *Config {
 			Backend: "docker",
 			// Preserve the persisted network identity across upgrades.
 			NetworkID:          "den-net",
-			DefaultNetworkMode: "internal",
+			DefaultNetworkMode: "none",
 		},
 		Sandbox: SandboxConfig{
 			DefaultImage:         "guino/default:latest",
@@ -419,6 +422,23 @@ func (c *Config) Warnings() []string {
 	return w
 }
 
+// DefaultsNotice returns one line naming the closed defaults in use and how to
+// open them, or "" when the operator set both.
+func (c *Config) DefaultsNotice() string {
+	var parts []string
+	if !c.hostSet {
+		parts = append(parts, "server.host is "+c.Server.Host+" (this machine only; for other machines set server.host to 0.0.0.0 and enable auth)")
+	}
+	if !c.networkModeSet {
+		parts = append(parts, "runtime.default_network_mode is "+c.Runtime.DefaultNetworkMode+
+			" (sandboxes have no network; for ports or the port proxy set it to internal or bridge, bridge also needs runtime.allow_unsafe_bridge)")
+	}
+	if len(parts) == 0 {
+		return ""
+	}
+	return "using closed defaults: " + strings.Join(parts, "; ")
+}
+
 // Env reads a Guino environment variable by suffix (for example, "API_KEY").
 // DEN_ aliases remain supported through 0.1.x. An explicitly set GUINO_ value,
 // including an empty value, always wins. Warnings never include secret values.
@@ -505,6 +525,9 @@ func Load(path string) (*Config, error) {
 	for _, name := range unknownSettings(k) {
 		_, _ = fmt.Fprintf(os.Stderr, "Warning: Guino has no setting %s; it is ignored. Check its spelling and section, or remove it.\n", name)
 	}
+
+	cfg.hostSet = k.Exists("server.host")
+	cfg.networkModeSet = k.Exists("runtime.default_network_mode")
 
 	// Validate is wired into the load path so structural guards (notably the
 	// allow_internal_endpoint SSRF guard) cannot be skipped by a caller that

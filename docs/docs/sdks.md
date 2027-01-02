@@ -151,7 +151,7 @@ else.
 
 The `ports` field of a sandbox in an API answer is **present iff non-empty** and lists
 the mappings you asked for. They are published only in `bridge` mode (by Docker,
-to `127.0.0.1`); in `internal` (the default) they are listed but do nothing, and
-in `none` a request with ports is refused. Port mappings are fixed at creation; there is no
+to `127.0.0.1`); in `internal` they are listed but do nothing, and
+in `none` (the default) a request with ports is refused. Port mappings are fixed at creation; there is no
 runtime add/remove (`POST`/`DELETE /ports` → `501`). Protocol is always
 `tcp` — udp is not supported.

@@ -1,7 +1,7 @@
 # Guino configuration. GUINO_ environment variables override these settings.
 # The legacy den.db and den-net defaults intentionally preserve existing state.
 server:
-  host: "0.0.0.0"
+  host: "127.0.0.1" # default; 0.0.0.0 accepts other machines (enable auth)
   port: 8080
   # Sandbox proxy traffic (/sandboxes/{id}/proxy/...) is limited separately from
   # control-plane calls. 0 reuses rate_limit_rps / rate_limit_burst.
@@ -29,10 +29,10 @@ runtime:
   #   bridge   : den-net with Internal:false. Egress + 127.0.0.1 port publishing
   #              work. Unfiltered: reaches RFC1918, link-local metadata and any
   #              host service. REFUSES to start unless allow_unsafe_bridge=true.
-  #   none     : no network at all. The ONLY tenant/egress boundary in v1.
+  #   none     : default. No network at all. The ONLY tenant/egress boundary in v1.
   # Per-sandbox network_mode may only be "" (inherit) or "none" (more
   # isolation) — it can only INCREASE isolation, never decrease it.
-  default_network_mode: "internal"
+  default_network_mode: "none"
 
   # reconcile_network: opt-in operator-initiated, spoof-resistant network
   # reconciliation when default_network_mode changes between restarts. Off by

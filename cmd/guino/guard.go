@@ -208,6 +208,10 @@ func applyNetworkGuardsWithProbe(ctx context.Context, rt *docker.DockerRuntime, 
 		if attested {
 			logger.Error(netpolicy.MsgPlatformOverrideAttested)
 		}
+		if !cfg.Auth.Enabled && netpolicy.ClassifyHost(cfg.Server.Host) != netpolicy.HostLoopback {
+			logger.Warn("the API accepts other machines without a key: whoever reaches " + cfg.Server.Host +
+				" can create sandboxes and run commands in them. Enable auth or set server.host to 127.0.0.1")
+		}
 	}
 
 	// Non-fatal advisories (docker_host inert, internal-not-a-boundary).

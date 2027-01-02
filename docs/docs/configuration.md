@@ -4,7 +4,7 @@ Configuration merges in order: **defaults → YAML file → legacy `DEN_*` varia
 
 An explicit `--config` selects a file. Without it, `guino.yaml` in the working directory is preferred, with deprecated `den.yaml` fallback through Guino 0.1.x. New environment names take precedence even when explicitly empty. Legacy use emits a warning to stderr.
 
-The YAML below is a configuration reference with example limits, not a ready-to-run deployment: `0.0.0.0`, auth off and `internal` networking are refused by the bind guard. Use the [quickstart](quick-start.md) for a working local setup. Runtime defaults are `guino/default:latest`, 100 sandboxes, and CPU/memory limits of 0 (unlimited). Build the default image locally or choose an available image.
+The YAML below is a configuration reference with example limits, not a ready-to-run deployment: `0.0.0.0`, auth off and `internal` networking are refused by the bind guard. The defaults are `server.host: 127.0.0.1` and `default_network_mode: none`. Use the [quickstart](quick-start.md) for a working local setup. Runtime defaults are `guino/default:latest`, 100 sandboxes, and CPU/memory limits of 0 (unlimited). Build the default image locally or choose an available image.
 
 Persisted names `den.db` and `den-net` identify the runtime's state and managed network. Preserve them when upgrading so existing resources remain discoverable.
 
@@ -29,7 +29,7 @@ runtime:
   backend: "docker"
   docker_host: ""                # INERT — use the DOCKER_HOST env var
   network_id: "den-net"
-  default_network_mode: "internal"  # internal | bridge | none
+  default_network_mode: "internal"  # none (default) | internal | bridge
   reconcile_network: false
   allow_unsafe_bridge: false     # required to start with bridge
   allow_unsafe_bind: false       # dangerous last-resort; disables bind guard
@@ -131,9 +131,9 @@ may only **increase** isolation, never decrease it. Any other per-sandbox value
 
 | Mode | Docker network | Egress | Host port publishing | Network isolation? |
 |------|----------------|--------|----------------------|------------------|
-| `internal` *(default)* | `den-net`, `Internal:true` | ✗ | ✗ (port mappings accepted but inert, with a warning) | **No** |
+| `internal` | `den-net`, `Internal:true` | ✗ | ✗ (port mappings accepted but inert, with a warning) | **No** |
 | `bridge` | `den-net`, `Internal:false` | ✓ unfiltered | ✓ `127.0.0.1` | No |
-| `none` | none | ✗ | ✗ (`ports` ⇒ 400) | **Only loopback remains; shared kernel remains** |
+| `none` *(default)* | none | ✗ | ✗ (`ports` ⇒ 400) | **Only loopback remains; shared kernel remains** |
 
 > **`internal` does NOT contain a sandbox.** It still reaches the bridge
 > gateway, the embedded DNS resolver (`127.0.0.11`) and any host service bound

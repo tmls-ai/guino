@@ -277,3 +277,23 @@ func TestIntegration_Network_PerSandboxCeiling(t *testing.T) {
 	require.ErrorAs(t, err, &verr)
 	assert.Equal(t, "network_mode", verr.Field)
 }
+
+// --- default settings: loopback only ----------------------------------------
+
+func TestIntegration_Network_DefaultSettingsLoopbackOnly(t *testing.T) {
+	eng := newNetEngine(t, runtime.NetworkMode(config.DefaultConfig().Runtime.DefaultNetworkMode))
+	sb, err := eng.CreateSandbox(context.Background(), runtime.SandboxConfig{Image: netTestImage})
+	require.NoError(t, err)
+
+	// `ip addr` lists only interfaces that carry an address, so the inert
+	// tunnel devices some kernels show in every namespace do not count.
+	addrs, err := execIn(t, eng, sb.ID, "ip", "-o", "addr", "show")
+	require.NoError(t, err)
+	require.Equal(t, 0, addrs.ExitCode, addrs.Stderr)
+	lines := strings.Split(strings.TrimSpace(addrs.Stdout), "\n")
+	for _, line := range lines {
+		fields := strings.Fields(line)
+		require.Greater(t, len(fields), 1, line)
+		assert.Equal(t, "lo", fields[1], "only loopback may have an address: %s", line)
+	}
+}

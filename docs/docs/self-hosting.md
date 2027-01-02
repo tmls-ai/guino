@@ -6,7 +6,7 @@ Guino runs entirely on infrastructure you control. Start with [Quick Start](quic
 
 Use a dedicated configuration file with an absolute `store.path`. Bind the API deliberately, enable `auth.enabled` with non-empty API keys before sharing it, and use TLS or a trusted TLS reverse proxy. API clients use `GUINO_API_KEY`; server keys are configured in `auth.api_keys`. Those settings serve different purposes.
 
-The default bind is `0.0.0.0`, default auth is off and default networking is `internal`; the bind guard refuses unsafe exposure. Do not turn on `allow_unsafe_bind` merely to make startup succeed. `internal` still reaches host services; `none` is the network-free option. Bridge mode requires `allow_unsafe_bridge` because it permits unfiltered egress.
+The default bind is `127.0.0.1`, default auth is off and default networking is `none`. To serve other machines set `server.host` (for example `0.0.0.0`, also needed inside a container) and enable auth; for ports or the port proxy set `runtime.default_network_mode`. The bind guard refuses unsafe exposure. Do not turn on `allow_unsafe_bind` merely to make startup succeed. `internal` still reaches host services; `none` is the network-free option. Bridge mode requires `allow_unsafe_bridge` because it permits unfiltered egress.
 
 ## Runtime ownership and backups
 

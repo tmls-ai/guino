@@ -18,7 +18,8 @@ import (
 func TestDefaultConfig(t *testing.T) {
 	cfg := DefaultConfig()
 
-	assert.Equal(t, "0.0.0.0", cfg.Server.Host)
+	assert.Equal(t, "127.0.0.1", cfg.Server.Host)
+	assert.Equal(t, "none", cfg.Runtime.DefaultNetworkMode)
 	assert.Equal(t, 8080, cfg.Server.Port)
 	assert.Equal(t, "docker", cfg.Runtime.Backend)
 	assert.Equal(t, "guino/default:latest", cfg.Sandbox.DefaultImage)
@@ -247,4 +248,23 @@ func TestExampleHasOnlyKnownSettings(t *testing.T) {
 	k := koanf.New(".")
 	require.NoError(t, k.Load(file.Provider("../../guino.example.yaml"), yaml.Parser()))
 	assert.Empty(t, unknownSettings(k))
+}
+
+func TestDefaultsNotice(t *testing.T) {
+	t.Chdir(t.TempDir())
+	load := func() string {
+		cfg, err := Load("")
+		require.NoError(t, err)
+		return cfg.DefaultsNotice()
+	}
+	both := load()
+	assert.Contains(t, both, "server.host is 127.0.0.1")
+	assert.Contains(t, both, "runtime.default_network_mode is none")
+	assert.NotContains(t, both, "\n")
+
+	// Setting a key silences its part, even with the default value.
+	t.Setenv("GUINO_SERVER__HOST", "127.0.0.1")
+	assert.NotContains(t, load(), "server.host is")
+	require.NoError(t, os.WriteFile("guino.yaml", []byte("runtime:\n  default_network_mode: none\n"), 0o600))
+	assert.Empty(t, load())
 }

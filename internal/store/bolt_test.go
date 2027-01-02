@@ -8,6 +8,7 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	bolterrors "go.etcd.io/bbolt/errors"
 )
 
 func newTestStore(t *testing.T) *BoltStore {
@@ -157,4 +158,28 @@ func TestBoltStore_SnapshotNotFound(t *testing.T) {
 func TestBoltStore_InvalidPath(t *testing.T) {
 	_, err := NewBoltStore(filepath.Join(os.DevNull, "impossible", "path.db"))
 	assert.Error(t, err)
+}
+
+func TestNewBoltStore_LockedByAnotherOpen(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "locked.db")
+	first, err := NewBoltStore(path)
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = first.Close() })
+
+	done := make(chan error, 1)
+	go func() {
+		second, err := NewBoltStore(path)
+		if err == nil {
+			_ = second.Close()
+		}
+		done <- err
+	}()
+	select {
+	case err := <-done:
+		require.ErrorIs(t, err, bolterrors.ErrTimeout)
+		assert.Contains(t, err.Error(), path)
+		assert.Contains(t, err.Error(), "another guino process")
+	case <-time.After(2 * time.Second):
+		t.Fatal("second open did not give up within 2s")
+	}
 }
