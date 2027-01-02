@@ -176,6 +176,37 @@ func TestShutdown_WaitsForACreateUnderWay(t *testing.T) {
 	assert.True(t, env.mock.Removed[sb.ID])
 }
 
+// The reaper takes a sandbox off the list before its container is gone. The
+// process must not end in between.
+func TestShutdown_WaitsForTheReaper(t *testing.T) {
+	eng, mock := newTestEngine(t)
+	sb, err := eng.CreateSandbox(context.Background(), runtime.SandboxConfig{})
+	require.NoError(t, err)
+	removing := make(chan struct{})
+	mock.RemoveFn = func(context.Context, string) error {
+		close(removing)
+		time.Sleep(50 * time.Millisecond)
+		return nil
+	}
+	expire(sb)
+	eng.reapExpired()
+	<-removing
+
+	eng.Shutdown(context.Background())
+	assert.True(t, mock.Removed[sb.ID])
+}
+
+// A cleanup that hangs does not hold the shutdown.
+func TestWaitForReaper_HasALimit(t *testing.T) {
+	eng, _ := newTestEngine(t)
+	eng.reapSem <- struct{}{}
+	defer func() { <-eng.reapSem }()
+
+	start := time.Now()
+	eng.waitForReaper(20 * time.Millisecond)
+	assert.Less(t, time.Since(start), time.Second)
+}
+
 // The commit of a large sandbox can take longer than its idle time has left.
 func TestSnapshot_KeepsTheSandboxFromTheReaper(t *testing.T) {
 	env := newStateEnv(t, 1)
