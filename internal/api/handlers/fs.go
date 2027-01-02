@@ -274,6 +274,8 @@ func (h *FileHandler) Upload(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "failed to parse multipart form")
 		return
 	}
+	// The server removes the files of its own request only, and the router hands out a copy of it.
+	defer func() { _ = r.MultipartForm.RemoveAll() }()
 
 	path := r.FormValue("path")
 	if path == "" {
