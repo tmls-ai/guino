@@ -9,6 +9,8 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/tmls-ai/guino/internal/runtime"
 )
 
 func TestParseFullTimeGNUAndBusyBox(t *testing.T) {
@@ -71,4 +73,16 @@ func TestListDirCmd(t *testing.T) {
 	want["latest"] = filepath.Join(link, "latest")
 	assert.Equal(t, want, list(link))
 	assert.Equal(t, want, list(link+"/"))
+}
+
+// ls prints the path itself when it is a file.
+func TestParseLsOutputOfAFile(t *testing.T) {
+	files := parseLsOutput("-rw-r--r-- 1 root root 12 2026-09-11 14:12:24 +0000 /tmp/a.txt\n", "/tmp/a.txt")
+	require.Len(t, files, 1)
+	assert.Equal(t, "a.txt", files[0].Name)
+	assert.Equal(t, "/tmp/a.txt", files[0].Path)
+}
+
+func TestCatErrorOfADirectory(t *testing.T) {
+	require.ErrorIs(t, catError("/tmp", "x", "cat: /tmp: Is a directory"), runtime.ErrIsDirectory)
 }

@@ -138,7 +138,7 @@ func (h *S3Handler) Import(w http.ResponseWriter, r *http.Request) {
 
 	var req s3ImportRequest
 	if err := readJSON(r, &req); err != nil {
-		writeError(w, http.StatusBadRequest, "invalid request body")
+		writeBodyError(w, err)
 		return
 	}
 
@@ -254,7 +254,7 @@ func (h *S3Handler) Export(w http.ResponseWriter, r *http.Request) {
 
 	var req s3ExportRequest
 	if err := readJSON(r, &req); err != nil {
-		writeError(w, http.StatusBadRequest, "invalid request body")
+		writeBodyError(w, err)
 		return
 	}
 
@@ -282,6 +282,9 @@ func (h *S3Handler) Export(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		if writeKeptError(w, err) {
+			return
+		}
+		if writeReadError(w, req.SourcePath, err) {
 			return
 		}
 		writeError(w, http.StatusInternalServerError, "failed to read file from sandbox")

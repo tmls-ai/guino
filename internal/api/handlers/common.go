@@ -47,6 +47,16 @@ func readJSON(r *http.Request, v any) error {
 	return json.NewDecoder(r.Body).Decode(v)
 }
 
+// writeBodyError answers a body that readJSON refused.
+func writeBodyError(w http.ResponseWriter, err error) {
+	var tooLarge *http.MaxBytesError
+	if errors.As(err, &tooLarge) {
+		writeError(w, http.StatusRequestEntityTooLarge, "request body exceeds 1MB limit")
+		return
+	}
+	writeError(w, http.StatusBadRequest, "invalid request body")
+}
+
 // HealthHandler creates a health check handler that verifies Docker connectivity.
 func HealthHandler(rt runtime.Runtime) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
@@ -108,15 +118,18 @@ func RequireAuth(enabled bool, h http.HandlerFunc) http.HandlerFunc {
 	}
 }
 
-// writeKeptError answers an operation on a kept sandbox that could not start
-// it again: 409 when its container is gone or another operation does not end,
-// else the admission answers. Reports whether it wrote a response.
+// writeKeptError answers an operation on a sandbox that is not running, or on a
+// kept one that could not start again: 409 when it is stopped, its container is
+// gone or another operation does not end, else the admission answers. Reports
+// whether it wrote a response.
 func writeKeptError(w http.ResponseWriter, err error) bool {
 	switch {
 	case errors.Is(err, engine.ErrContainerMissing):
 		writeJSON(w, http.StatusConflict, map[string]string{"error": engine.ErrContainerMissing.Error(), "code": "container_missing"})
-	case errors.Is(err, engine.ErrBusy):
+	case errors.Is(err, engine.ErrBusy), errors.Is(err, engine.ErrArchiving):
 		writeError(w, http.StatusConflict, err.Error())
+	case errors.Is(err, engine.ErrNotRunning), errors.Is(err, runtime.ErrContainerNotRunning):
+		writeError(w, http.StatusConflict, "sandbox is not running")
 	default:
 		return writeAdmissionError(w, err)
 	}

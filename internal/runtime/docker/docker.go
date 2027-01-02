@@ -832,7 +832,9 @@ func (r *DockerRuntime) List(ctx context.Context) ([]runtime.SandboxInfo, error)
 
 // Stats returns resource usage stats for the sandbox.
 func (r *DockerRuntime) Stats(ctx context.Context, id string) (*runtime.SandboxStats, error) {
-	resp, err := r.cli.ContainerStatsOneShot(ctx, r.containerName(id))
+	// Not the one-shot call: it leaves out the sample before, so the CPU share
+	// would be the average since the sandbox started. This one takes a second.
+	resp, err := r.cli.ContainerStats(ctx, r.containerName(id), false)
 	if err != nil {
 		return nil, fmt.Errorf("getting stats for %s: %w", id, err)
 	}

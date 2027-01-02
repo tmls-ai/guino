@@ -21,6 +21,9 @@ var ErrImageNotFound = errors.New("sandbox image not present on this machine")
 // path", and it cost real debugging time on a run that had in fact succeeded.
 var ErrFileNotFound = errors.New("file not found")
 
+// ErrIsDirectory is a read of a path that is a directory.
+var ErrIsDirectory = errors.New("path is a directory")
+
 // ErrSnapshotNotFound is a snapshot ID without an image.
 var ErrSnapshotNotFound = errors.New("snapshot not found")
 

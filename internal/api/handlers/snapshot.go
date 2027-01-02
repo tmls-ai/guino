@@ -32,7 +32,7 @@ func (h *SnapshotHandler) Create(w http.ResponseWriter, r *http.Request) {
 
 	var req createSnapshotRequest
 	if err := readJSON(r, &req); err != nil {
-		writeError(w, http.StatusBadRequest, "invalid request body")
+		writeBodyError(w, err)
 		return
 	}
 

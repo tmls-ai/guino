@@ -42,6 +42,20 @@ func safeFilename(name string) string {
 	return safe
 }
 
+// writeReadError answers a read of a path that holds no file: the caller's
+// mistake, not Guino's fault. Reports whether it wrote a response.
+func writeReadError(w http.ResponseWriter, path string, err error) bool {
+	switch {
+	case errors.Is(err, runtime.ErrFileNotFound):
+		writeError(w, http.StatusNotFound, "file not found: "+path)
+	case errors.Is(err, runtime.ErrIsDirectory):
+		writeError(w, http.StatusBadRequest, "path is a directory: "+path)
+	default:
+		return false
+	}
+	return true
+}
+
 // ReadFile handles GET /api/v1/sandboxes/{id}/files?path=/foo.
 func (h *FileHandler) ReadFile(w http.ResponseWriter, r *http.Request) {
 	allowSlowTransfer(w)
@@ -65,8 +79,7 @@ func (h *FileHandler) ReadFile(w http.ResponseWriter, r *http.Request) {
 		if writeKeptError(w, err) {
 			return
 		}
-		if errors.Is(err, runtime.ErrFileNotFound) {
-			writeError(w, http.StatusNotFound, "file not found: "+path)
+		if writeReadError(w, path, err) {
 			return
 		}
 		h.logger.Error("failed to read file", "sandbox", id, "path", path, "error", err)
@@ -348,9 +361,7 @@ func (h *FileHandler) Download(w http.ResponseWriter, r *http.Request) {
 		if writeKeptError(w, err) {
 			return
 		}
-		// A path that is not there is the caller's mistake, not Guino's fault.
-		if errors.Is(err, runtime.ErrFileNotFound) {
-			writeError(w, http.StatusNotFound, "file not found: "+path)
+		if writeReadError(w, path, err) {
 			return
 		}
 		h.logger.Error("internal error", "error", err)
