@@ -167,6 +167,8 @@ Response:
 
 At most 16 MiB of output are kept, both streams together; then the answer has `"truncated": true`. When the timeout passes first, the answer is `408` with `error`, `"code": "exec_timeout"` and the output so far; the process may keep running in the sandbox. For longer work use a session.
 
+Set `"kill_on_timeout": true` (default `false`, so a server started on purpose lives on) to end the command and its children when the timeout passes or the caller goes away. It works on this endpoint and on the WebSocket stream. The `408` then has `"killed": true` or `false`; `false` means the command could not be ended, for example because the image has no `sh` or `grep`. The processes are found by the environment variable `GUINO_EXEC_ID`, so a child that clears its environment, overwrites it (some servers do, to change their process title) or changes its user escapes and is not reported. A server that has the option lists `exec_kill_on_timeout` in its `features`.
+
 ### WebSocket Streaming
 
 ```

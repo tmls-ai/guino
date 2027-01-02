@@ -72,6 +72,7 @@ def _raise_for_status(response: httpx.Response) -> None:
     error.stdout = fields.get("stdout", "")
     error.stderr = fields.get("stderr", "")
     error.truncated = fields.get("truncated", False)
+    error.killed = fields.get("killed")
     raise error
 
 
@@ -95,7 +96,9 @@ class Sandbox:
         client: httpx.Client,
         async_client: httpx.AsyncClient,
         base_url: str,
+        manager: SandboxManager | None = None,
     ) -> None:
+        self._manager = manager  # asks the server what it supports
         self._info = info
         self._client = client
         self._async_client = async_client
@@ -134,6 +137,7 @@ class Sandbox:
         env: dict[str, str] | None = None,
         workdir: str | None = None,
         timeout: int | None = None,
+        kill_on_timeout: bool = False,
     ) -> ExecResult:
         """Execute a command inside the sandbox (sync).
 
@@ -142,11 +146,21 @@ class Sandbox:
             env: Optional environment variables for the command.
             workdir: Optional working directory for the command.
             timeout: Optional timeout in seconds for the command.
+            kill_on_timeout: End the command in the sandbox when its time runs
+                out. The error's ``killed`` says whether that worked.
 
         Returns:
             ExecResult with exit_code, stdout, and stderr.
         """
-        opts = ExecOpts(cmd=cmd, env=env, workdir=workdir, timeout=timeout)
+        if kill_on_timeout and self._manager:
+            self._manager._require_feature("exec_kill_on_timeout")
+        opts = ExecOpts(
+            cmd=cmd,
+            env=env,
+            workdir=workdir,
+            timeout=timeout,
+            kill_on_timeout=kill_on_timeout or None,
+        )
         payload = opts.model_dump(exclude_none=True)
         resp = self._client.post(
             f"{self._base_url}/exec",
@@ -163,6 +177,7 @@ class Sandbox:
         env: dict[str, str] | None = None,
         workdir: str | None = None,
         timeout: int | None = None,
+        kill_on_timeout: bool = False,
     ) -> ExecResult:
         """Execute a command inside the sandbox (async).
 
@@ -171,11 +186,21 @@ class Sandbox:
             env: Optional environment variables for the command.
             workdir: Optional working directory for the command.
             timeout: Optional timeout in seconds for the command.
+            kill_on_timeout: End the command in the sandbox when its time runs
+                out. The error's ``killed`` says whether that worked.
 
         Returns:
             ExecResult with exit_code, stdout, and stderr.
         """
-        opts = ExecOpts(cmd=cmd, env=env, workdir=workdir, timeout=timeout)
+        if kill_on_timeout and self._manager:
+            await self._manager._arequire_feature("exec_kill_on_timeout")
+        opts = ExecOpts(
+            cmd=cmd,
+            env=env,
+            workdir=workdir,
+            timeout=timeout,
+            kill_on_timeout=kill_on_timeout or None,
+        )
         payload = opts.model_dump(exclude_none=True)
         resp = await self._async_client.post(
             f"{self._base_url}/exec",
@@ -573,6 +598,7 @@ class SandboxManager:
             client=self._client,
             async_client=self._async_client,
             base_url=self._api_base_url,
+            manager=self,
         )
 
     def create(self, config: SandboxConfig | None = None, **kwargs: Any) -> Sandbox:

@@ -32,10 +32,14 @@ type fakeExec struct {
 	notStarted   bool          // inspect knows no process and no exit code yet
 	inspectTakes time.Duration // how long it takes to say it
 	stdin        *atomic.Int64 // counts the input of an exec that has one, read slowly
+	creates      chan string   // gets the body of every exec create
+	killOutput   string        // what the exec that ends a command prints
+	killsMissed  int32         // so many of them leave the command as it is
 }
 
 func (f fakeExec) runtime(t *testing.T) *DockerRuntime {
 	t.Helper()
+	var kills atomic.Int32
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		body, _ := io.ReadAll(r.Body) // unread input would reset the connection on close
 		switch {
@@ -58,6 +62,11 @@ func (f fakeExec) runtime(t *testing.T) *DockerRuntime {
 				}
 			}
 			out := stdcopy.NewStdWriter(c, stdcopy.Stdout)
+			if strings.Contains(r.URL.Path, "/exec/kill/") {
+				kills.Add(1)
+				_, _ = io.WriteString(out, f.killOutput)
+				return
+			}
 			_, _ = io.WriteString(out, "first\n")
 			chunk := make([]byte, 1<<20)
 			for range f.mib {
@@ -71,11 +80,20 @@ func (f fakeExec) runtime(t *testing.T) *DockerRuntime {
 			if f.notStarted {
 				answer = map[string]any{"ExitCode": nil, "Running": false, "Pid": 0}
 			}
+			if kills.Load() > f.killsMissed {
+				answer = map[string]any{"ExitCode": 137, "Running": false, "Pid": 42}
+			}
 			_ = json.NewEncoder(w).Encode(answer)
 		default:
 			id := "x"
 			if strings.Contains(string(body), `"AttachStdin":true`) {
 				id = "with-stdin"
+			}
+			if strings.Contains(string(body), "echo ended") {
+				id = "kill"
+			}
+			if f.creates != nil {
+				f.creates <- string(body)
 			}
 			w.WriteHeader(http.StatusCreated)
 			_ = json.NewEncoder(w).Encode(map[string]any{"Id": id})

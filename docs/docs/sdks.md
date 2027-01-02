@@ -174,6 +174,8 @@ except GuinoError as e:
     print(e.stdout)
 ```
 
+A command out of time keeps running unless you ask for it to be ended: `KillOnTimeout: true` in Go, `{ kill_on_timeout: true }` in TypeScript, `kill_on_timeout=True` in Python. The error then says in `Killed` (`killed`) whether that worked. The server must have the `exec_kill_on_timeout` feature, else the call fails. A child that clears or overwrites its environment or changes its user escapes and is not reported.
+
 | `code` | Status | Meaning |
 |--------|--------|---------|
 | `invalid_input` | `400`, `422` | The request is wrong, or a host bind was refused |

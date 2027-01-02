@@ -6,6 +6,7 @@ import (
 	"context"
 	"errors"
 	"os"
+	"strings"
 	"testing"
 	"time"
 
@@ -81,4 +82,37 @@ func TestIntegration_Sessions_DefaultImage(t *testing.T) {
 		assert.NoError(c, err)
 		assert.Contains(c, logs, "answer=42")
 	}, 10*time.Second, 200*time.Millisecond)
+}
+
+// With KillOnTimeout a command out of time is gone together with its children,
+// without it what a command left running lives on, on BusyBox (Alpine) and in
+// the default image.
+func TestIntegration_KillOnTimeout(t *testing.T) {
+	const count = `for f in /proc/[0-9]*/cmdline; do tr '\0' ' ' <$f; echo; done 2>/dev/null | grep -c '^sleep 100 '`
+	for _, image := range []string{"", defaultImage} {
+		t.Run("image "+image, func(t *testing.T) {
+			eng := newIntegrationEngine(t)
+			sb, err := eng.CreateSandbox(context.Background(), runtime.SandboxConfig{Image: image, Cmd: []string{"sleep", "600"}})
+			if errors.Is(err, runtime.ErrImageNotFound) && os.Getenv("CI") == "" {
+				t.Skipf("%s is not here", image)
+			}
+			require.NoError(t, err)
+			run := func(kill bool) *runtime.ExecResult {
+				res, err := eng.Exec(context.Background(), sb.ID, runtime.ExecOpts{
+					Cmd:           []string{"sh", "-c", "sleep 100 & sleep 100 & sleep 100"},
+					Timeout:       2 * time.Second,
+					KillOnTimeout: kill,
+				})
+				require.ErrorIs(t, err, runtime.ErrExecTimeout)
+				return res
+			}
+			res := run(true)
+			require.NotNil(t, res.Killed)
+			assert.True(t, *res.Killed)
+			assert.Equal(t, "0", strings.TrimSpace(sh(t, eng, sb.ID, count).Stdout))
+
+			assert.Nil(t, run(false).Killed)
+			assert.NotEqual(t, "0", strings.TrimSpace(sh(t, eng, sb.ID, count).Stdout))
+		})
+	}
 }

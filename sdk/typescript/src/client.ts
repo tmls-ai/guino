@@ -7,7 +7,7 @@ import { SandboxManager } from "./sandbox.js";
  * @example
  * ```ts
  * const client = new Guino({ url: "http://localhost:8080", apiKey: "my-key" });
- * const sandbox = await client.sandbox.create({ image: "ubuntu:22.04" });
+ * const sandbox = await client.sandbox.create({ image: "ubuntu:24.04" });
  * const result = await sandbox.exec(["echo", "hello"]);
  * console.log(result.stdout); // "hello\n"
  * await sandbox.destroy();

@@ -344,6 +344,7 @@ Request body:
 | `env` | object | `{}` | Additional environment variables |
 | `workdir` | string | `""` | Working directory inside sandbox |
 | `timeout` | int | `300` | Timeout in seconds (max 300) |
+| `kill_on_timeout` | bool | `false` | End the command in the sandbox when its time runs out or the caller goes away |
 
 Response `200 OK`:
 ```json
@@ -368,7 +369,9 @@ When the timeout passes first, the answer is `408` with the output so far:
 
 The error of the Go, Python and TypeScript clients carries the output so far in `stdout`, `stderr` and `truncated` (`Stdout`, `Stderr` and `Truncated` in Go). The `fetch` of Node.js gives up after 300 seconds on its own, so give a command less than that from TypeScript.
 
-The process itself is not ended and no longer keeps the sandbox from expiring. Do not let an HTTP client repeat a `408` on its own: the command would run twice. For work that takes longer than five minutes use a session.
+With `"kill_on_timeout": true` the command and its children are ended, and the `408` has `"killed": true` (`error` then says so) or `false` when they could not be ended, for example because the image has no `sh` or `grep`. They are found by the environment variable `GUINO_EXEC_ID`, so a child that clears its environment, overwrites it (some servers do, to change their process title) or changes its user escapes and is not reported. The WebSocket stream takes the same field and puts `killed` on its `error` message. A server that has the option lists `exec_kill_on_timeout` in its `features`.
+
+Without the option the process itself is not ended and no longer keeps the sandbox from expiring. Do not let an HTTP client repeat a `408` on its own: the command would run twice. For work that takes longer than five minutes use a session.
 
 Error responses:
 - `400`: Invalid request (empty cmd)

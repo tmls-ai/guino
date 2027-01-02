@@ -3,6 +3,7 @@ package docker
 import (
 	"bytes"
 	"context"
+	"crypto/rand"
 	"errors"
 	"fmt"
 	"io"
@@ -34,6 +35,38 @@ const (
 	drainTimeout = 5 * time.Second
 )
 
+const (
+	// killMarker is the environment variable by which the processes of a command
+	// with KillOnTimeout are found again. Children inherit it.
+	killMarker = "GUINO_EXEC_ID"
+	// killTimeout is how long ending them may take.
+	killTimeout = 5 * time.Second
+)
+
+// killScript ends every process whose environment has killMarker set to $1 and
+// prints "ended" when two looks in a row found none: a child started during the
+// first look is seen by the second. The value is an argument, so the script and
+// what it starts do not carry it in their own environment. grep answers 2 for a
+// process it may not read; more means that it did not run.
+const killScript = `command -v grep >/dev/null || exit 1
+none=0
+for round in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20; do
+	found=$(grep -l "GUINO_EXEC_ID=$1" /proc/[0-9]*/environ 2>/dev/null)
+	[ $? -gt 2 ] && exit 1
+	if [ -z "$found" ]; then
+		[ $none = 1 ] && echo ended && exit 0
+		none=1
+		continue
+	fi
+	none=0
+	for f in $found; do
+		p=${f#/proc/}
+		kill -9 "${p%/environ}" 2>/dev/null
+	done
+	sleep 0.1 2>/dev/null
+done
+exit 1`
+
 // cutNote is the last line of stderr when the end of the output is missing
 // because it did not arrive in time.
 const cutNote = "\n[guino: the end of the output is missing]\n"
@@ -42,7 +75,8 @@ const cutNote = "\n[guino: the end of the output is missing]\n"
 // result with at most maxExecOutput bytes of output; more is dropped while the
 // command runs on, and the result says so. When the timeout passes first it
 // returns the output so far and runtime.ErrExecTimeout. The process then keeps
-// running in the container, because Docker has no call to end it.
+// running in the container, because Docker has no call to end it, unless
+// opts.KillOnTimeout is set.
 func (r *DockerRuntime) Exec(ctx context.Context, id string, opts runtime.ExecOpts) (*runtime.ExecResult, error) {
 	out, err := r.exec(ctx, id, opts, maxExecOutput)
 	if out == nil {
@@ -53,6 +87,7 @@ func (r *DockerRuntime) Exec(ctx context.Context, id string, opts runtime.ExecOp
 		Stdout:    out.stdout.String(),
 		Stderr:    out.stderr.String(),
 		Truncated: out.truncated || out.cut,
+		Killed:    out.killed,
 	}
 	if out.cut {
 		res.Stderr += cutNote
@@ -71,6 +106,7 @@ type execOutput struct {
 	truncated      bool // over the limit
 	cut            bool // the end did not arrive in time
 	exitCode       int
+	killed         *bool
 }
 
 // cappedWriter drops what is over the limit instead of failing, so the command
@@ -88,6 +124,60 @@ func (w cappedWriter) Write(p []byte) (int, error) {
 	return len(p), nil
 }
 
+// execEnv is the environment of a command, and with KillOnTimeout the value it
+// can be found by.
+func execEnv(opts runtime.ExecOpts) (env []string, marker string) {
+	for k, v := range opts.Env {
+		env = append(env, k+"="+v)
+	}
+	if opts.KillOnTimeout {
+		marker = rand.Text()
+		// Last, so it wins over one the caller set.
+		env = append(env, killMarker+"="+marker)
+	}
+	return env, marker
+}
+
+// killer returns what ends the processes that carry marker and reports it in
+// killed, or nil without a marker. Ended means that no process with the marker
+// is left and that Docker saw the command itself end. Docker can answer before
+// it has started the command, so finding nothing is not enough.
+func (r *DockerRuntime) killer(ctx context.Context, id, execID, marker string, killed **bool) func() {
+	if marker == "" {
+		return nil
+	}
+	return func() {
+		ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), killTimeout)
+		defer cancel()
+		var ok bool
+		var err error
+		for !ok && ctx.Err() == nil {
+			// As the command's own user: without CAP_SYS_PTRACE and CAP_KILL, which
+			// a sandbox does not have, root cannot see or end another user's process.
+			var out *execOutput
+			out, err = r.exec(ctx, id, runtime.ExecOpts{Cmd: []string{"sh", "-c", killScript, "sh", marker}}, 1<<10)
+			if err != nil || out.stdout.String() != "ended\n" {
+				break
+			}
+			var info container.ExecInspect
+			info, err = r.cli.ContainerExecInspect(ctx, execID)
+			if err != nil {
+				break
+			}
+			if ok = hasEnded(info); !ok {
+				select {
+				case <-ctx.Done():
+				case <-time.After(200 * time.Millisecond):
+				}
+			}
+		}
+		if !ok {
+			r.logger.Warn("could not end a command", "id", id, "error", err)
+		}
+		*killed = &ok
+	}
+}
+
 // exec is Exec with the caller's own limit, and the output as bytes. It
 // returns what was read so far next to an error.
 func (r *DockerRuntime) exec(ctx context.Context, id string, opts runtime.ExecOpts, maxOutput int) (*execOutput, error) {
@@ -97,10 +187,7 @@ func (r *DockerRuntime) exec(ctx context.Context, id string, opts runtime.ExecOp
 		defer cancel()
 	}
 
-	var env []string
-	for k, v := range opts.Env {
-		env = append(env, k+"="+v)
-	}
+	env, marker := execEnv(opts)
 
 	execCfg := container.ExecOptions{
 		Cmd:          opts.Cmd,
@@ -143,7 +230,7 @@ func (r *DockerRuntime) exec(ctx context.Context, id string, opts runtime.ExecOp
 		_, err := stdcopy.StdCopy(cappedWriter{out, &out.stdout}, cappedWriter{out, &out.stderr}, attachResp.Reader)
 		read <- err
 	}()
-	code, cut, err := r.finishExec(ctx, execResp.ID, read, attachResp.Close)
+	code, cut, err := r.finishExec(ctx, execResp.ID, read, attachResp.Close, r.killer(ctx, id, execResp.ID, marker, &out.killed))
 	out.exitCode, out.cut = code, cut
 	if err != nil {
 		return out, fmt.Errorf("exec in %s: %w", id, err)
@@ -160,10 +247,17 @@ func (r *DockerRuntime) exec(ctx context.Context, id string, opts runtime.ExecOp
 // connection closed after: a command that has ended has its result, and closing
 // first could lose its last output or make Docker report a running command as
 // failed. cut says that the end of the output did not arrive.
-func (r *DockerRuntime) finishExec(ctx context.Context, execID string, read <-chan error, closeConn func()) (code int, cut bool, err error) {
+//
+// kill, when not nil, ends the command's processes. It is called when ctx is
+// done before the command has ended.
+func (r *DockerRuntime) finishExec(ctx context.Context, execID string, read <-chan error, closeConn, kill func()) (code int, cut bool, err error) {
 	select {
 	case err := <-read:
 		if err != nil {
+			// A stream that is closed breaks the read, maybe before ctx.Done is seen.
+			if kill != nil && ctx.Err() != nil {
+				kill()
+			}
 			return 0, false, fmt.Errorf("reading output: %w", orCause(ctx, err))
 		}
 		info, err := r.inspectExec(ctx, execID, inspectTimeout)
@@ -176,8 +270,7 @@ func (r *DockerRuntime) finishExec(ctx context.Context, execID string, read <-ch
 
 	if errors.Is(context.Cause(ctx), runtime.ErrExecTimeout) {
 		info, err := r.inspectExec(ctx, execID, lateInspectTimeout)
-		// Without a process and an exit code it has not started yet.
-		if err == nil && !info.Running && (info.Pid != 0 || info.ExitCode != 0) {
+		if err == nil && hasEnded(info) {
 			select {
 			case err := <-read:
 				return info.ExitCode, err != nil, nil
@@ -188,9 +281,18 @@ func (r *DockerRuntime) finishExec(ctx context.Context, execID string, read <-ch
 			}
 		}
 	}
+	if kill != nil {
+		kill()
+	}
 	closeConn()
 	<-read //nolint:errcheck // only waits for the reader to end
 	return 0, false, context.Cause(ctx)
+}
+
+// hasEnded says whether a command has run and ended. Without a process and an
+// exit code it has not started yet.
+func hasEnded(info container.ExecInspect) bool {
+	return !info.Running && (info.Pid != 0 || info.ExitCode != 0)
 }
 
 // inspectExec asks Docker about a command, also after ctx has ended.
@@ -234,11 +336,12 @@ func (s *dockerExecStream) Recv() (runtime.ExecStreamMessage, error) {
 func (s *dockerExecStream) Close() error {
 	s.once.Do(func() {
 		close(s.done)
-		for _, p := range s.pipes {
-			_ = p.Close()
-		}
+		// Before the pipes: finishExec has to know why the read breaks.
 		if s.cancel != nil {
 			s.cancel()
+		}
+		for _, p := range s.pipes {
+			_ = p.Close()
 		}
 	})
 	if s.closer != nil {
@@ -289,16 +392,17 @@ func wholeRunes(b []byte) int {
 // ExecStream runs a command inside the container and returns a streaming interface.
 func (r *DockerRuntime) ExecStream(ctx context.Context, id string, opts runtime.ExecOpts) (runtime.ExecStream, error) {
 	var cancel context.CancelFunc
-	if opts.Timeout > 0 {
+	switch {
+	case opts.Timeout > 0:
 		ctx, cancel = context.WithTimeoutCause(ctx, opts.Timeout, runtime.ErrExecTimeout)
+	case opts.KillOnTimeout:
+		// Closing the stream has to end ctx also without a timeout.
+		ctx, cancel = context.WithCancel(ctx)
 	}
 	// NOTE: cancel is stored in the stream and called on stream.Close(),
 	// not deferred here, so the context lives as long as the stream.
 
-	var env []string
-	for k, v := range opts.Env {
-		env = append(env, k+"="+v)
-	}
+	env, marker := execEnv(opts)
 
 	execCfg := container.ExecOptions{
 		Cmd:          opts.Cmd,
@@ -354,7 +458,8 @@ func (r *DockerRuntime) ExecStream(ctx context.Context, id string, opts runtime.
 		go func() { defer wg.Done(); stream.pump("stdout", stdoutR) }()
 		go func() { defer wg.Done(); stream.pump("stderr", stderrR) }()
 
-		code, cut, err := r.finishExec(ctx, execResp.ID, read, attachResp.Close)
+		var killed *bool
+		code, cut, err := r.finishExec(ctx, execResp.ID, read, attachResp.Close, r.killer(ctx, id, execResp.ID, marker, &killed))
 		wg.Wait()
 
 		select {
@@ -374,7 +479,7 @@ func (r *DockerRuntime) ExecStream(ctx context.Context, id string, opts runtime.
 		if err != nil {
 			last = runtime.ExecStreamMessage{Type: "error", Data: "execution failed"}
 			if errors.Is(err, runtime.ErrExecTimeout) {
-				last.Data = runtime.ErrExecTimeout.Error()
+				last.Data, last.Killed = runtime.TimeoutMessage(killed), killed
 			} else {
 				r.logger.Warn("exec stream failed", "id", id, "error", err)
 			}

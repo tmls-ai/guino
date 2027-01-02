@@ -15,6 +15,8 @@ class GuinoError(Exception):
         self.stdout = ""
         self.stderr = ""
         self.truncated = False
+        # With kill_on_timeout: whether that command was ended; else None.
+        self.killed: bool | None = None
         super().__init__(message)
 
 

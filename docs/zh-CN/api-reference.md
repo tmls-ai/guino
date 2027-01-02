@@ -199,6 +199,7 @@ Content-Type: application/json
 | `env` | object | `{}` | 附加环境变量 |
 | `workdir` | string | `""` | 沙箱内的工作目录 |
 | `timeout` | int | `300` | 超时时间（秒，最大 300） |
+| `kill_on_timeout` | bool | `false` | 超时或调用方断开时结束沙箱内的命令 |
 
 响应 `200 OK`：
 ```json
@@ -214,6 +215,8 @@ Content-Type: application/json
 - `404` — 沙箱未找到
 - `408`：命令未在超时时间内结束。响应包含 `error`、`"code": "exec_timeout"` 以及此前的 `stdout` 和 `stderr`。进程可能仍在沙箱中运行，请勿让 HTTP 客户端自动重试
 - `409` — 沙箱未在运行
+
+设置 `"kill_on_timeout": true`（默认 `false`）后，超时或调用方断开时会结束命令及其子进程，`408` 响应带有 `"killed": true` 或 `false`（例如镜像没有 `sh` 或 `grep` 时无法结束）。进程通过环境变量 `GUINO_EXEC_ID` 查找，因此清空或覆盖自身环境（例如修改进程标题的服务）或切换用户的子进程会漏掉，且不会被报告。WebSocket 流式执行接受同一字段，并在 `error` 消息上带 `killed`。支持该选项的服务器在 `features` 中包含 `exec_kill_on_timeout`。
 
 两个输出流合计最多保留 16 MiB。超出时命令仍会运行至结束，响应包含输出的开头部分、`"truncated": true`，并在 `stderr` 末尾附上一行说明。
 

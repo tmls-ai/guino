@@ -38,6 +38,9 @@ type APIError struct {
 	Stdout    string `json:"stdout"`
 	Stderr    string `json:"stderr"`
 	Truncated bool   `json:"truncated"`
+	// Killed answers ExecOpts.KillOnTimeout on an exec that timed out: whether
+	// the command was ended. Nil without the option.
+	Killed *bool `json:"killed"`
 }
 
 func (e *APIError) Error() string {
@@ -263,6 +266,9 @@ type ExecOpts struct {
 	Env     map[string]string `json:"env,omitempty"`
 	WorkDir string            `json:"workdir,omitempty"`
 	Timeout int               `json:"timeout,omitempty"` // seconds
+	// KillOnTimeout ends the command in the sandbox when its time runs out.
+	// The server must have the "exec_kill_on_timeout" feature.
+	KillOnTimeout bool `json:"kill_on_timeout,omitempty"`
 }
 
 // defaultTimeout bounds a call, unless WithHTTPClient sets another client.
@@ -276,6 +282,11 @@ const maxExecTimeout = 300
 // run, and 90 seconds more, because a dead container may have to start first.
 // A timeout set through WithHTTPClient is kept.
 func (c *Client) Exec(ctx context.Context, id string, opts ExecOpts) (*ExecResult, error) {
+	if opts.KillOnTimeout {
+		if err := c.requireFeature(ctx, "exec_kill_on_timeout"); err != nil {
+			return nil, err
+		}
+	}
 	c = c.forExec(opts.Timeout)
 	var result ExecResult
 	if err := c.post(ctx, "/api/v1/sandboxes/"+id+"/exec", opts, &result); err != nil {

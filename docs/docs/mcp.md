@@ -42,7 +42,7 @@ After connecting, ask the agent to create an `ubuntu:24.04` sandbox, execute `ec
 | Tool | Parameters | Description |
 |------|------------|-------------|
 | `create_sandbox` | `image?`, `timeout?`, `cpu?`, `memory?`, `network_mode?`, `writable_rootfs?` | Create a sandbox; timeout in seconds, CPU in NanoCPUs, memory in bytes; set `writable_rootfs` to install packages and keep them in a snapshot (read-only by default) |
-| `exec` | `sandbox_id`, `cmd`, `env?`, `workdir?`, `timeout?` | Execute command arguments and return output/exit status; when `timeout` passes (default and max 300 seconds), the call fails with the output so far |
+| `exec` | `sandbox_id`, `cmd`, `env?`, `workdir?`, `timeout?`, `kill_on_timeout?` | Execute command arguments and return output/exit status; when `timeout` passes (default and max 300 seconds), the call fails with the output so far; `kill_on_timeout` also ends the command (a child that clears its environment escapes) |
 | `read_file` | `sandbox_id`, `path` | Read a file; binary content is base64 encoded |
 | `write_file` | `sandbox_id`, `path`, `content` | Write a file |
 | `list_files` | `sandbox_id`, `path` | List directory contents |

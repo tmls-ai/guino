@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"log/slog"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -36,12 +37,18 @@ func TestExec_Timeout(t *testing.T) {
 	var got time.Duration
 	mock.ExecFn = func(_ context.Context, _ string, opts runtime.ExecOpts) (*runtime.ExecResult, error) {
 		got = opts.Timeout
-		return &runtime.ExecResult{Stdout: "half", Stderr: "way"}, fmt.Errorf("exec: %w", runtime.ErrExecTimeout)
+		res := &runtime.ExecResult{Stdout: "half", Stderr: "way"}
+		if opts.KillOnTimeout {
+			res.Killed = &opts.KillOnTimeout
+		}
+		return res, fmt.Errorf("exec: %w", runtime.ErrExecTimeout)
 	}
 	for args, want := range map[string]time.Duration{
 		"":                5 * time.Minute,
 		`,"timeout":2`:    2 * time.Second,
 		`,"timeout":9999`: 5 * time.Minute,
+
+		`,"timeout":3,"kill_on_timeout":true`: 3 * time.Second,
 	} {
 		c := startSession(t, eng)
 		c.call(1, "exec", fmt.Sprintf(`{"sandbox_id":%q,"cmd":["x"]%s}`, sb.ID, args))
@@ -58,7 +65,8 @@ func TestExec_Timeout(t *testing.T) {
 		require.NoError(t, json.Unmarshal([]byte(out), &resp), out)
 		assert.True(t, resp.Result.IsError)
 		require.Len(t, resp.Result.Content, 1)
-		for _, part := range []string{runtime.ErrExecTimeout.Error(), "half", "way"} {
+		killed := strings.Contains(args, "kill")
+		for _, part := range []string{runtime.TimeoutMessage(&killed), "half", "way"} {
 			assert.Contains(t, resp.Result.Content[0].Text, part)
 		}
 	}

@@ -227,6 +227,18 @@ type ExecOpts struct {
 	WorkDir string            `json:"workdir,omitempty"`
 	Timeout time.Duration     `json:"timeout,omitempty"`
 	Stdin   io.Reader         `json:"-"`
+	// KillOnTimeout ends the command's processes in the sandbox when its time
+	// runs out or its caller goes away. A child that clears or overwrites its environment or
+	// changes its user is not found.
+	KillOnTimeout bool `json:"kill_on_timeout,omitempty"`
+}
+
+// TimeoutMessage is what a caller is told about ErrExecTimeout.
+func TimeoutMessage(killed *bool) string {
+	if killed != nil && *killed {
+		return "command timed out and was ended in the sandbox"
+	}
+	return ErrExecTimeout.Error()
 }
 
 // ExecResult holds the result of a synchronous command execution.
@@ -237,12 +249,17 @@ type ExecResult struct {
 	// Truncated reports that a stream was longer than the runtime keeps and
 	// only its beginning is here.
 	Truncated bool `json:"truncated,omitempty"`
+	// Killed is set only next to ErrExecTimeout and with KillOnTimeout: whether
+	// the command's processes were ended.
+	Killed *bool `json:"killed,omitempty"`
 }
 
 // ExecStreamMessage represents a single message from a streaming exec.
 type ExecStreamMessage struct {
 	Type string `json:"type"` // "stdout", "stderr", "exit", "error"
 	Data string `json:"data"`
+	// Killed is ExecResult.Killed, on the "error" message of a timeout.
+	Killed *bool `json:"killed,omitempty"`
 }
 
 // ExecStream allows reading streaming output from command execution.
