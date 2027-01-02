@@ -111,7 +111,7 @@ Manages host memory pressure and dynamic container throttling.
 
 **Components:**
 
-- **PressureMonitor** — Observer pattern with 5-level pressure system and hysteresis (2 consecutive readings required to change level). Runs a sampling goroutine at configurable intervals (default 5s).
+- **PressureMonitor** — Observer pattern with 5-level pressure system and hysteresis (2 consecutive readings on the same side of the current level are required to change it). Runs a sampling goroutine at configurable intervals (default 5s).
 - **MemoryBackend** — Platform abstraction interface:
   - **Linux**: `/proc/meminfo` for host memory, direct cgroup v2 file reads for container limits
   - **macOS**: `sysctl` for host memory, Docker API for container stats (development fallback)

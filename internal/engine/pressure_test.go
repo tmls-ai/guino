@@ -294,6 +294,9 @@ func TestPressureMonitor_ReadingsBetweenLevels(t *testing.T) {
 		{"rise through every level", []step{
 			{0.75, PressureNormal}, {0.85, PressureWarning}, {0.92, PressureWarning}, {0.97, PressureCritical},
 		}},
+		{"rise with the farther level first", []step{
+			{0.96, PressureNormal}, {0.85, PressureHigh},
+		}},
 		{"fall between normal and warning", []step{
 			{0.96, PressureNormal}, {0.96, PressureEmergency}, {0.50, PressureEmergency}, {0.75, PressureWarning},
 		}},
