@@ -17,7 +17,7 @@ A process with access to the Docker socket controls the Docker host. Only truste
 
 `internal` still permits reaching the bridge gateway, embedded DNS and host services. `bridge` has unfiltered outbound access and requires an explicit opt-in, unless the opt-in `desktop` egress profile is installed in a dedicated sandbox VM, which drops private, link-local, loopback and metadata ranges and Guino's own port. `none` disables external networking (container loopback remains); it does not remove kernel, filesystem or resource exhaustion risks.
 
-By default the API binds `127.0.0.1`, authentication is off and sandboxes get no network (`none`). Startup guards refuse unsafe combinations when you open either setting. Enable authentication and TLS before sharing an endpoint. Health, version and dashboard static content remain unauthenticated even with API authentication enabled. The sandbox proxy is authenticated like the rest of the API, but what it returns is sandbox-controlled content on the API origin. Host binds are off by default and limited to configured roots.
+By default the API binds `127.0.0.1`, authentication is off and sandboxes get no network (`none`). Startup guards refuse unsafe combinations when you open either setting. Enable authentication and TLS before sharing an endpoint. Health, version and dashboard static content remain unauthenticated even with API authentication enabled. The dashboard then asks for an API key and keeps it in the session storage of that browser tab. The sandbox proxy is authenticated like the rest of the API, but what it returns is sandbox-controlled content on the API origin. Host binds are off by default and limited to configured roots.
 
 ## Further details
 
