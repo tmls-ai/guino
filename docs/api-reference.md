@@ -757,8 +757,9 @@ port works at any time. The rest of the path and the query string are passed
 through; `X-API-Key` and `Authorization` are stripped before the request reaches
 the sandbox. Proxy traffic counts as sandbox activity for the idle timeout, and a
 sandbox does not expire while a proxied request or WebSocket is open. A browser
-WebSocket upgrade must come from one of `server.allowed_origins` (requests without
-an `Origin` header, such as SDKs and server-side clients, are not checked).
+WebSocket upgrade must come from one of `server.allowed_origins`, where an entry may
+have one `*` (requests without an `Origin` header, such as SDKs and server-side
+clients, are not checked).
 
 | Status | Meaning |
 |--------|---------|

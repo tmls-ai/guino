@@ -13,6 +13,7 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
+	"github.com/tmls-ai/guino/internal/api/middleware"
 	"github.com/tmls-ai/guino/internal/engine"
 )
 
@@ -87,12 +88,7 @@ func (h *ProxyHandler) originAllowed(r *http.Request) bool {
 	if origin == "" || !strings.EqualFold(r.Header.Get("Upgrade"), "websocket") {
 		return true
 	}
-	for _, allowed := range h.allowedOrigins {
-		if origin == allowed {
-			return true
-		}
-	}
-	return false
+	return middleware.OriginAllowed(h.allowedOrigins, origin)
 }
 
 // Proxy handles /api/v1/sandboxes/{id}/proxy/{port}/*.
