@@ -16,6 +16,8 @@ Preserve the store file, Docker volumes and snapshot images when upgrading. `den
 
 Graceful API server shutdown destroys all sandboxes, except [kept sandboxes](../api-reference.md#kept-sandboxes) and those with a `state` target, which stay as they are and are restored by the next start. Tmpfs data is temporary. Abrupt shutdown may leave resources for startup reconciliation; the expiry loop needs a running engine. Keep important artifacts in backed-up volumes or export them explicitly.
 
+At start Guino logs a warning with the names of sandbox containers that are not in its store, for example after a crash in the middle of a create. It removes none. First check that `store.path` names the store you mean: it is relative to the working directory by default, and with a wrong one every sandbox you have is in that list. Another Guino on the same Docker may own them too. Remove one that nobody owns, with its files and its unnamed volumes, by `docker rm -f -v <name>`. Destroying a sandbox also removes the unnamed volumes that its image declares; named volumes stay. Older versions left those unnamed volumes behind: `docker volume ls -f dangling=true` lists every volume without a container. That includes named `den-` volumes, which may hold data of destroyed sandboxes, and volumes of other programs, so do not remove the whole list.
+
 ## On a server with live services
 
 Sandboxes share the kernel, disk and network of their host. If that host also runs services that matter, put Guino into a [virtual machine of its own](walled-machine.md), which one script makes.

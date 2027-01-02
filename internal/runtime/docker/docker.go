@@ -553,7 +553,7 @@ func (r *DockerRuntime) assertNoNetwork(ctx context.Context, id, containerName s
 	r.logger.Error("network_mode=none isolation breach: container is network-attached",
 		"id", id, "network_settings", string(nsJSON))
 
-	rmErr := r.cli.ContainerRemove(ctx, containerName, container.RemoveOptions{Force: true})
+	rmErr := r.cli.ContainerRemove(ctx, containerName, container.RemoveOptions{Force: true, RemoveVolumes: true})
 	if rmErr != nil {
 		return fmt.Errorf("network_mode=none isolation breach for sandbox %s "+
 			"(and force-remove of the breached container failed: %v)", id, rmErr)
@@ -761,10 +761,12 @@ func (r *DockerRuntime) Stop(ctx context.Context, id string, timeout time.Durati
 
 // Remove forcefully removes the container. A container that is already gone
 // counts as removed, so a retried remove (after an archive, or a restart) ends.
+// The unnamed volumes of an image that declares some go with it: nothing could
+// use them again. Docker keeps named volumes, which sandboxes may share.
 func (r *DockerRuntime) Remove(ctx context.Context, id string) error {
 	err := r.cli.ContainerRemove(ctx, r.containerName(id), container.RemoveOptions{
 		Force:         true,
-		RemoveVolumes: false, // Preserve named volumes (may be shared between sandboxes)
+		RemoveVolumes: true,
 	})
 	if cerrdefs.IsNotFound(err) {
 		return nil
@@ -829,7 +831,9 @@ func (r *DockerRuntime) Info(ctx context.Context, id string) (*runtime.SandboxIn
 	}, nil
 }
 
-// List returns all Guino-managed containers.
+// List returns the containers of all sandboxes on this Docker, also those of
+// another Guino. A container that someone started from a snapshot image has its
+// labels, but not the name.
 func (r *DockerRuntime) List(ctx context.Context) ([]runtime.SandboxInfo, error) {
 	containers, err := r.cli.ContainerList(ctx, container.ListOptions{
 		All:     true,
@@ -842,6 +846,9 @@ func (r *DockerRuntime) List(ctx context.Context) ([]runtime.SandboxInfo, error)
 	infos := make([]runtime.SandboxInfo, 0, len(containers))
 	for _, c := range containers {
 		id := c.Labels[labelID]
+		if !slices.Contains(c.Names, "/"+r.containerName(id)) {
+			continue
+		}
 		status := runtime.StatusStopped
 		if c.State == "running" {
 			status = runtime.StatusRunning
@@ -858,7 +865,7 @@ func (r *DockerRuntime) List(ctx context.Context) ([]runtime.SandboxInfo, error)
 
 		infos = append(infos, runtime.SandboxInfo{
 			ID:        id,
-			Name:      strings.TrimPrefix(c.Names[0], "/"),
+			Name:      r.containerName(id),
 			Image:     c.Image,
 			Status:    status,
 			CreatedAt: time.Unix(c.Created, 0),
