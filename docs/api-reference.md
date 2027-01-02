@@ -126,7 +126,7 @@ Response `201 Created`:
 | `storage.volumes[].name` | string | Volume name (auto-prefixed with `den-`) |
 | `storage.volumes[].mount_path` | string | Mount path inside container |
 | `storage.volumes[].read_only` | bool | Mount as read-only (default `false`) |
-| `storage.tmpfs` | array | Tmpfs mount overrides |
+| `storage.tmpfs` | array | Tmpfs mount overrides. A volume on the path of a default tmpfs takes its place; naming one path as both answers `400` |
 | `storage.tmpfs[].path` | string | Mount path |
 | `storage.tmpfs[].size` | string | Size (e.g. `256m`, `1g`) |
 | `storage.tmpfs[].options` | string | Mount options (e.g. `rw,noexec,nosuid`) |
@@ -270,7 +270,7 @@ Going back to a version of Guino without `keep` loses these sandboxes: it does n
 }
 ```
 
-With `restore_key`, the tar.zst is downloaded and copied into the container before it starts; a missing key answers `422` with `"code": "restore_key_not_found"` and takes no slot. `archive_key` must be new for every placement. `state` needs `writable_rootfs`. A path on a tmpfs (by default `/tmp`, `/home/sandbox`, `/run`, `/var/tmp`) answers `400`, since its files cannot be saved. The bucket is the server's `sandbox.state.bucket` (a request may repeat it, never change it; without it every `state` request answers `400`), and both keys must start with `sandbox.state.key_prefix` and contain no `..`, leading `/` or backslash. An archive holds only regular files, directories, symlinks and hard links within the archive, under `paths`, with setuid and setgid cleared; restore filters the same way. The file sizes of one archive, and the compressed size read on restore, are capped by `sandbox.state.max_bytes` (default 2 GiB). The container is paused while it is copied. Credentials come from the server's `s3` settings (the default AWS chain when `access_key` is empty). Under gVisor, `runsc` must run with `--overlay2=none`, or the archive cannot see what the sandbox wrote.
+With `restore_key`, the tar.zst is downloaded and copied into the container before it starts; a missing key answers `422` with `"code": "restore_key_not_found"` and takes no slot. `archive_key` must be new for every placement. `state` needs `writable_rootfs`. A path on a tmpfs (by default `/tmp`, `/home/sandbox`, `/run`, `/var/tmp`) answers `400`, since its files cannot be saved; under a path that only contains a tmpfs (`/var`, `/home`) the files on that tmpfs are left out. The bucket is the server's `sandbox.state.bucket` (a request may repeat it, never change it; without it every `state` request answers `400`), and both keys must start with `sandbox.state.key_prefix` and contain no `..`, leading `/` or backslash. An archive holds only regular files, directories, symlinks and hard links within the archive, under `paths`, with setuid and setgid cleared; restore filters the same way. The file sizes of one archive, and the compressed size read on restore, are capped by `sandbox.state.max_bytes` (default 2 GiB). The container is paused while it is copied. Credentials come from the server's `s3` settings (the default AWS chain when `access_key` is empty). Under gVisor, `runsc` must run with `--overlay2=none`, or the archive cannot see what the sandbox wrote.
 
 `GET /api/v1/sandboxes/{id}` also returns `labels`, `leased_until`, `last_leased_at` and `last_activity` (each omitted until set).
 

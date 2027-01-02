@@ -715,3 +715,23 @@ func TestASlowCreateDoesNotUseUpTheIdleTime(t *testing.T) {
 	require.NoError(t, err)
 	assert.Greater(t, time.Until(sb.Expiry()), 10*time.Millisecond)
 }
+
+// Docker would keep the tmpfs and leave the volume out without a word.
+func TestAVolumeTakesThePlaceOfADefaultTmpfs(t *testing.T) {
+	env := newStateEnv(t, 5)
+	env.eng.config.DefaultTmpfs = config.DefaultConfig().Sandbox.DefaultTmpfs
+	env.eng.config.AllowVolumes = true
+	env.eng.config.MaxVolumesPerSandbox = 5
+	cfg := stateCfg("p1/a")
+	cfg.State.Paths = []string{"/home/sandbox"}
+	cfg.Storage = &runtime.StorageConfig{Volumes: []runtime.VolumeMount{{Name: "home", MountPath: "/home/sandbox/"}}}
+	sb, err := env.eng.CreateSandbox(context.Background(), cfg)
+	require.NoError(t, err)
+	tmpfs := env.mock.Created[sb.ID].TmpfsMap
+	assert.NotContains(t, tmpfs, "/home/sandbox")
+	assert.Contains(t, tmpfs, "/tmp")
+
+	cfg.Storage.Tmpfs = []runtime.TmpfsMount{{Path: "/home/sandbox", Size: "64m"}}
+	_, err = env.eng.CreateSandbox(context.Background(), cfg)
+	require.ErrorIs(t, err, ErrInvalidStorage)
+}
