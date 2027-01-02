@@ -199,6 +199,8 @@ POST /api/v1/sandboxes/{id}/stop
 
 Stops the container without removing it. The sandbox can be inspected but not used for exec or file operations, except that a kept one starts again at the next such call.
 
+Stopping does not extend its life: at `expires_at` a stopped sandbox is destroyed like an idle one, or archived when it has a `state` target. To come back to it later, create it with [`keep`](#kept-sandboxes).
+
 Response `200 OK`:
 ```json
 {"status": "stopped"}
