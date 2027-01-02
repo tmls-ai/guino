@@ -275,3 +275,60 @@ func TestPressureMonitor_FlappingPrevention(t *testing.T) {
 		// Expected: no transitions due to flapping prevention
 	}
 }
+
+// Each step feeds one reading and names the level expected after it. Usage that
+// moves between two levels still counts as having left the current one.
+func TestPressureMonitor_ReadingsBetweenLevels(t *testing.T) {
+	type step struct {
+		usage float64
+		want  PressureLevel
+	}
+	tests := []struct {
+		name  string
+		steps []step
+	}{
+		{"rise between critical and emergency", []step{
+			{0.50, PressureNormal}, {0.93, PressureNormal}, {0.96, PressureCritical},
+			{0.93, PressureCritical}, {0.96, PressureCritical}, {0.96, PressureEmergency},
+		}},
+		{"rise through every level", []step{
+			{0.75, PressureNormal}, {0.85, PressureWarning}, {0.92, PressureWarning}, {0.97, PressureCritical},
+		}},
+		{"fall between normal and warning", []step{
+			{0.96, PressureNormal}, {0.96, PressureEmergency}, {0.50, PressureEmergency}, {0.75, PressureWarning},
+		}},
+		{"one reading above, one below", []step{
+			{0.85, PressureNormal}, {0.85, PressureHigh}, {0.92, PressureHigh}, {0.50, PressureHigh}, {0.92, PressureHigh},
+		}},
+		{"a single peak", []step{
+			{0.96, PressureNormal}, {0.50, PressureNormal}, {0.96, PressureNormal}, {0.50, PressureNormal},
+		}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			backend := &mockMemoryBackend{total: 8 * 1024 * 1024 * 1024}
+			pm := NewPressureMonitor(backend, time.Hour, DefaultPressureThresholds(), slog.Default())
+			ch := make(chan PressureEvent, len(tt.steps))
+			pm.Subscribe(ch)
+			last := PressureNormal
+			for i, s := range tt.steps {
+				backend.setUsagePercent(s.usage)
+				pm.sample()
+				if got := pm.CurrentEvent().Level; got != s.want {
+					t.Fatalf("reading %d (%.2f): level %v, want %v", i+1, s.usage, got, s.want)
+				}
+				select {
+				case evt := <-ch:
+					if evt.Level != s.want || s.want == last {
+						t.Errorf("reading %d: event for %v, want %v after %v", i+1, evt.Level, s.want, last)
+					}
+				default:
+					if s.want != last {
+						t.Errorf("reading %d: no event for %v", i+1, s.want)
+					}
+				}
+				last = s.want
+			}
+		})
+	}
+}

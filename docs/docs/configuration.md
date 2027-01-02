@@ -260,7 +260,7 @@ Controls host memory pressure monitoring and dynamic container throttling.
 
 ### Notes
 
-- Pressure levels use hysteresis: 2 consecutive readings are required before the level changes, preventing flapping
+- Pressure levels use hysteresis: 2 consecutive readings above (or below) the current level are required before it changes, and it goes to the nearer of the two
 - On Linux, throttling uses direct cgroup v2 `memory.high` writes (sub-ms). On macOS/Docker Desktop, and on Linux without a writable cgroup v2 `memory.high`, throttling is skipped and Guino logs one warning. See [Resource Management](resources.md#pressure-throttling)
 - When `enable_auto_throttle` is false, pressure is still monitored and reported via `GET /api/v1/resources`, but no limits are applied
 
