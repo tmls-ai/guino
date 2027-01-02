@@ -31,6 +31,8 @@ sandbox_id=$(./bin/guino create --image ubuntu:24.04 --timeout 300)
 ./bin/guino rm "$sandbox_id"
 ```
 
+`./bin/guino doctor` 检查本机是否已为 Guino 准备就绪，只读取，不做任何修改。
+
 API 与仪表板位于 `http://127.0.0.1:8080`。此示例用于可信的本地开发环境，默认关闭 API 认证，沙箱只保留自身的回环网络接口。对外开放服务前，请阅读[配置](docs/docs/configuration.md)和[安全模型](SECURITY.md)。现有配置文件和环境变量仍然生效。
 
 ## 通过 MCP 连接智能体

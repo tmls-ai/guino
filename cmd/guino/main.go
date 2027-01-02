@@ -47,6 +47,7 @@ func main() {
 	rootCmd.PersistentFlags().String("server", "", "Guino server URL (default: http://localhost:8080)")
 
 	rootCmd.AddCommand(serveCmd())
+	rootCmd.AddCommand(doctorCmd())
 	rootCmd.AddCommand(versionCmd())
 	rootCmd.AddCommand(createCmd())
 	rootCmd.AddCommand(lsCmd())

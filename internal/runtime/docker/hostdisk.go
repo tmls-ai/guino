@@ -74,6 +74,14 @@ func (r *DockerRuntime) disk(ctx context.Context) hostDisk {
 	return d
 }
 
+// DiskStatus reports what a create would find: Docker's data folder (empty when
+// it is not visible on this machine), whether Guino caps the size of container
+// logs, and runtime.ErrDiskFull when the disk is nearly full.
+func (r *DockerRuntime) DiskStatus(ctx context.Context) (root string, logsCapped bool, err error) {
+	d := r.disk(ctx)
+	return d.root, d.logs.Type != "", d.checkFreeDisk()
+}
+
 // checkFreeDisk returns runtime.ErrDiskFull when Docker's disk is nearly full.
 // A disk it cannot read is not a reason to refuse.
 func (d hostDisk) checkFreeDisk() error {

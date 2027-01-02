@@ -167,6 +167,15 @@ func (r *DockerRuntime) Ping(ctx context.Context) error {
 	return err
 }
 
+// HasImage reports whether the daemon holds the image. Guino never pulls.
+func (r *DockerRuntime) HasImage(ctx context.Context, ref string) (bool, error) {
+	_, err := r.cli.ImageInspect(ctx, ref)
+	if cerrdefs.IsNotFound(err) {
+		return false, nil
+	}
+	return err == nil, err
+}
+
 // DaemonHost returns the negotiated (post-resolution) Docker daemon endpoint —
 // moby's func (cli *Client) DaemonHost() string { return cli.host }. This is
 // the ONLY endpoint the platform classifier may reason about; it reflects a

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"log/slog"
 	"os"
 	"path/filepath"
@@ -55,6 +56,17 @@ func runStartup(ctx context.Context, s startupSteps) error {
 		}
 	}
 	return nil
+}
+
+// refusals is where the guards write their refusal messages; nil means stderr.
+// `doctor` sets it to print its own single line instead.
+var refusals io.Writer
+
+func refusalOut() io.Writer {
+	if refusals == nil {
+		return os.Stderr
+	}
+	return refusals
 }
 
 // platformProbe collapses the three live-RPC platform inputs
@@ -162,7 +174,7 @@ func applyNetworkGuardsWithProbe(ctx context.Context, rt *docker.DockerRuntime, 
 
 	// Bridge-refusal guard: runs in BOTH HTTP and MCP mode, and aborts FIRST.
 	if netpolicy.BridgeRefusalDecision(effectiveMode, cfg.Runtime.AllowUnsafeBridge) {
-		fmt.Fprintln(os.Stderr, netpolicy.MsgBridgeRefusal)
+		_, _ = fmt.Fprintln(refusalOut(), netpolicy.MsgBridgeRefusal)
 		return errors.New("refusing to start: runtime.default_network_mode=bridge without runtime.allow_unsafe_bridge")
 	}
 
@@ -195,7 +207,7 @@ func applyNetworkGuardsWithProbe(ctx context.Context, rt *docker.DockerRuntime, 
 			cfg.Runtime.AllowUnsafeBind,
 		)
 		if !safe {
-			fmt.Fprintln(os.Stderr, netpolicy.MsgBindRefusal)
+			_, _ = fmt.Fprintln(refusalOut(), netpolicy.MsgBindRefusal)
 			return errors.New("refusing to start: unauthenticated HTTP control plane reachable from sandboxes")
 		}
 

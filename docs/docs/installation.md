@@ -35,4 +35,6 @@ docker build -t guino/default:latest images/default/
 
 `guino/default:latest` is a locally built image, not a promise of a published registry image. Existing installations may keep an explicit `sandbox.default_image` setting. For offline operation, build or pull every required image before disconnecting.
 
+To see whether this machine is ready, run `./bin/guino doctor`. It only reads, and names one next step for whatever is missing ([CLI reference](cli.md)).
+
 Continue with [Quick Start](quick-start.md), [MCP setup](mcp.md) or the [self-hosting guide](self-hosting.md) for persistent state, authentication and Docker access.

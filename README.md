@@ -75,6 +75,8 @@ For an image with development tools, build the optional [default image](images/d
 docker build -t guino/default:latest images/default/
 ```
 
+`./bin/guino doctor` says whether this machine is ready for Guino, and changes nothing.
+
 Continue with the [full quickstart](docs/docs/quick-start.md) or [installation guide](docs/docs/installation.md).
 
 ## A sandbox for each task
