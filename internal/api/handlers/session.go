@@ -9,7 +9,6 @@ import (
 	"github.com/go-chi/chi/v5"
 
 	"github.com/tmls-ai/guino/internal/engine"
-	"github.com/tmls-ai/guino/internal/runtime"
 )
 
 // SessionHandler exposes long-lived shells inside a sandbox.
@@ -48,8 +47,6 @@ func (h *SessionHandler) writeSessionError(w http.ResponseWriter, sandbox string
 	switch {
 	case errors.Is(err, engine.ErrNotFound):
 		writeError(w, http.StatusNotFound, "sandbox not found")
-	case errors.Is(err, engine.ErrNotRunning), errors.Is(err, runtime.ErrContainerNotRunning):
-		writeError(w, http.StatusConflict, "sandbox is not running")
 	case errors.Is(err, engine.ErrSessionUnsupported):
 		// 501, not 500: the request is valid and the server is healthy — this
 		// image simply cannot do sessions.
@@ -72,7 +69,7 @@ func (h *SessionHandler) Create(w http.ResponseWriter, r *http.Request) {
 
 	var req createSessionRequest
 	if err := readJSON(r, &req); err != nil {
-		writeError(w, http.StatusBadRequest, "invalid request body")
+		writeBodyError(w, err)
 		return
 	}
 	if req.Name == "" {
@@ -110,7 +107,7 @@ func (h *SessionHandler) Exec(w http.ResponseWriter, r *http.Request) {
 
 	var req sessionExecRequest
 	if err := readJSON(r, &req); err != nil {
-		writeError(w, http.StatusBadRequest, "invalid request body")
+		writeBodyError(w, err)
 		return
 	}
 

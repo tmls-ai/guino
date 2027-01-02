@@ -158,6 +158,14 @@ func (h *ProxyHandler) Proxy(w http.ResponseWriter, r *http.Request) {
 			pr.Out.Header.Del("X-API-Key")
 			pr.Out.Header.Del("Authorization")
 		},
+		ModifyResponse: func(resp *http.Response) error {
+			// The CORS middleware has answered for this origin. A browser refuses
+			// a response that carries the header twice.
+			if w.Header().Get("Access-Control-Allow-Origin") != "" {
+				resp.Header.Del("Access-Control-Allow-Origin")
+			}
+			return nil
+		},
 		Transport: proxyTransport,
 		// Streaming responses (SSE, long downloads) must not be buffered.
 		FlushInterval: 100 * time.Millisecond,

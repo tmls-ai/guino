@@ -7,6 +7,7 @@ import (
 	"github.com/go-chi/chi/v5"
 
 	"github.com/tmls-ai/guino/internal/engine"
+	"github.com/tmls-ai/guino/internal/runtime"
 )
 
 // PortHandler handles port forwarding operations.
@@ -28,7 +29,11 @@ func (h *PortHandler) List(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusNotFound, "sandbox not found")
 		return
 	}
-	writeJSON(w, http.StatusOK, sandbox.Ports)
+	ports := sandbox.Ports
+	if ports == nil {
+		ports = []runtime.PortMapping{} // [] in JSON, not null
+	}
+	writeJSON(w, http.StatusOK, ports)
 }
 
 // portsUnsupportedMsg is the committed 501 body for both dynamic port

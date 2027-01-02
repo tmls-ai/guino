@@ -99,7 +99,7 @@ func toSandboxResponse(s *engine.Sandbox) sandboxResponse {
 func (h *SandboxHandler) Create(w http.ResponseWriter, r *http.Request) {
 	var req createSandboxRequest
 	if err := readJSON(r, &req); err != nil {
-		writeError(w, http.StatusBadRequest, "invalid request body")
+		writeBodyError(w, err)
 		return
 	}
 	// Docker reads a negative pids limit as unlimited, so a negative value
@@ -237,10 +237,6 @@ func (h *SandboxHandler) Stop(w http.ResponseWriter, r *http.Request) {
 		if writeKeptError(w, err) {
 			return
 		}
-		if errors.Is(err, engine.ErrArchiving) {
-			writeError(w, http.StatusConflict, err.Error())
-			return
-		}
 		h.logger.Error("failed to stop sandbox", "id", id, "error", err)
 		writeError(w, http.StatusInternalServerError, "failed to stop sandbox")
 		return
@@ -257,10 +253,6 @@ func (h *SandboxHandler) Start(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		if writeKeptError(w, err) {
-			return
-		}
-		if errors.Is(err, engine.ErrArchiving) {
-			writeError(w, http.StatusConflict, err.Error())
 			return
 		}
 		h.logger.Error("failed to start sandbox", "id", id, "error", err)
@@ -283,7 +275,7 @@ func (h *SandboxHandler) Lease(w http.ResponseWriter, r *http.Request) {
 	id := chi.URLParam(r, "id")
 	var req leaseRequest
 	if err := readJSON(r, &req); err != nil {
-		writeError(w, http.StatusBadRequest, "invalid request body")
+		writeBodyError(w, err)
 		return
 	}
 	ttl := time.Duration(req.TTLSeconds) * time.Second

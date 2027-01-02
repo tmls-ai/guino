@@ -60,7 +60,7 @@ func (h *ExecHandler) Exec(w http.ResponseWriter, r *http.Request) {
 
 	var req execRequest
 	if err := readJSON(r, &req); err != nil {
-		writeError(w, http.StatusBadRequest, "invalid request body")
+		writeBodyError(w, err)
 		return
 	}
 
@@ -89,10 +89,6 @@ func (h *ExecHandler) Exec(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		if writeKeptError(w, err) {
-			return
-		}
-		if errors.Is(err, engine.ErrNotRunning) || errors.Is(err, runtime.ErrContainerNotRunning) {
-			writeError(w, http.StatusConflict, "sandbox is not running")
 			return
 		}
 		if errors.Is(err, runtime.ErrExecTimeout) {

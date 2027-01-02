@@ -25,6 +25,9 @@ func catError(path, id, stderr string) error {
 	if strings.Contains(stderr, "No such file or directory") {
 		return fmt.Errorf("%s in %s: %w", path, id, runtime.ErrFileNotFound)
 	}
+	if strings.Contains(stderr, "Is a directory") {
+		return fmt.Errorf("%s in %s: %w", path, id, runtime.ErrIsDirectory)
+	}
 	return fmt.Errorf("reading file %s in %s: %s", path, id, stderr)
 }
 
@@ -224,13 +227,17 @@ func parseLsOutput(output string, basePath string) []runtime.FileInfo {
 		if strings.HasPrefix(mode, "l") {
 			name, _, _ = strings.Cut(name, " -> ")
 		}
+		path := filepath.Join(basePath, name)
+		if strings.HasPrefix(name, "/") { // basePath is a file: ls prints it in full
+			name, path = filepath.Base(name), name
+		}
 		size, _ := strconv.ParseInt(m[2], 10, 64)
 		// The layout also accepts the fraction that GNU prints.
 		modTime, _ := time.Parse("2006-01-02 15:04:05 -0700", m[3])
 
 		files = append(files, runtime.FileInfo{
 			Name:    name,
-			Path:    filepath.Join(basePath, name),
+			Path:    path,
 			Size:    size,
 			Mode:    mode,
 			ModTime: modTime.UTC(),
