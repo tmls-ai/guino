@@ -90,7 +90,7 @@ func createCmd() *cobra.Command {
 		},
 	}
 
-	cmd.Flags().String("image", "", "container image (default: guino/default:latest)")
+	cmd.Flags().String("image", "", "container image (default: "+config.DefaultImage+" unless the server sets another)")
 	cmd.Flags().Var(&timeout, "timeout", "idle timeout in seconds, or a duration such as 30m or 1h")
 	cmd.Flags().Int64("cpu", 0, "CPU limit in NanoCPUs")
 	cmd.Flags().Int64("memory", 0, "memory limit in bytes")
