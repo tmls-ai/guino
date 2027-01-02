@@ -11,6 +11,7 @@ import (
 	"github.com/go-chi/chi/v5"
 	"github.com/gorilla/websocket"
 
+	"github.com/tmls-ai/guino/internal/api/middleware"
 	"github.com/tmls-ai/guino/internal/engine"
 	"github.com/tmls-ai/guino/internal/runtime"
 )
@@ -30,15 +31,8 @@ func NewExecHandler(eng *engine.Engine, logger *slog.Logger, allowedOrigins []st
 		WriteBufferSize: 4096,
 		CheckOrigin: func(r *http.Request) bool {
 			origin := r.Header.Get("Origin")
-			if origin == "" {
-				return true // Non-browser clients (curl, SDKs) don't send Origin
-			}
-			for _, allowed := range allowedOrigins {
-				if origin == allowed {
-					return true
-				}
-			}
-			return false
+			// Non-browser clients (curl, SDKs) don't send Origin.
+			return origin == "" || middleware.OriginAllowed(allowedOrigins, origin)
 		},
 	}
 	return h

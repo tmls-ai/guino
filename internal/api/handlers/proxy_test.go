@@ -73,7 +73,7 @@ func proxyServerWithEngine(t *testing.T) (*httptest.Server, string, *engine.Engi
 	sb, err := eng.CreateSandbox(context.Background(), runtime.SandboxConfig{})
 	require.NoError(t, err)
 
-	ph := NewProxyHandler(eng, slog.Default(), []string{"http://allowed.example"})
+	ph := NewProxyHandler(eng, slog.Default(), []string{"http://allowed.example", "https://*.pattern.example"})
 	r := chi.NewRouter()
 	r.Route("/api/v1", func(r chi.Router) {
 		r.HandleFunc("/sandboxes/{id}/proxy/{port}", ph.Proxy)
@@ -182,8 +182,10 @@ func TestProxyWebSocketChecksOrigin(t *testing.T) {
 
 	_, _, resp := wsHandshake(t, srv, id, app, "http://evil.example")
 	assert.Equal(t, http.StatusForbidden, resp.StatusCode)
-	_, _, resp = wsHandshake(t, srv, id, app, "http://allowed.example")
-	assert.Equal(t, http.StatusSwitchingProtocols, resp.StatusCode)
+	for _, origin := range []string{"http://allowed.example", "https://a.pattern.example"} {
+		_, _, resp = wsHandshake(t, srv, id, app, origin)
+		assert.Equal(t, http.StatusSwitchingProtocols, resp.StatusCode, origin)
+	}
 }
 
 // A proxied request holds the sandbox for its whole duration (a noVNC socket can
