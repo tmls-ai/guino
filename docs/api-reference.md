@@ -524,7 +524,7 @@ Content-Type: application/octet-stream
 --boundary--
 ```
 
-Max upload size: 100MB. Any file transfer, up or down, is cut after 15 minutes.
+Max upload size: 100MB. An upload or download is cut after 15 minutes.
 
 Response `200 OK`: `{"success": true}`
 

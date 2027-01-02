@@ -461,15 +461,21 @@ func TestFileHandler_Upload_LeavesNoTempFile(t *testing.T) {
 	t.Setenv("TMPDIR", tmp)
 	head := "--b\r\nContent-Disposition: form-data; name=\"path\"\r\n\r\n/a\r\n" +
 		"--b\r\nContent-Disposition: form-data; name=\"file\"; filename=\"a\"\r\n\r\n"
-	body := io.MultiReader(strings.NewReader(head), io.LimitReader(zeros{}, maxUploadSize+1), strings.NewReader("\r\n--b--\r\n"))
-	req := httptest.NewRequest("POST", "/upload", body)
-	req.Header.Set("Content-Type", "multipart/form-data; boundary=b")
-	w := httptest.NewRecorder()
-	NewFileHandler(newTestEngine(t), slog.Default()).Upload(w, req)
-	assert.Equal(t, http.StatusRequestEntityTooLarge, w.Code)
-	left, err := os.ReadDir(tmp)
-	require.NoError(t, err)
-	assert.Empty(t, left)
+	for query, want := range map[string]int{
+		"":      http.StatusRequestEntityTooLarge,
+		"a=%zz": http.StatusBadRequest, // the form is stored before the query is read
+	} {
+		body := io.MultiReader(strings.NewReader(head), io.LimitReader(zeros{}, maxUploadSize+1), strings.NewReader("\r\n--b--\r\n"))
+		req := httptest.NewRequest("POST", "/upload", body)
+		req.URL.RawQuery = query
+		req.Header.Set("Content-Type", "multipart/form-data; boundary=b")
+		w := httptest.NewRecorder()
+		NewFileHandler(newTestEngine(t), slog.Default()).Upload(w, req)
+		assert.Equal(t, want, w.Code, query)
+		left, err := os.ReadDir(tmp)
+		require.NoError(t, err)
+		assert.Empty(t, left, query)
+	}
 }
 
 type zeros struct{}

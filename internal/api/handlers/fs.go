@@ -265,6 +265,13 @@ func (h *FileHandler) Upload(w http.ResponseWriter, r *http.Request) {
 	// ParseMultipartForm limits only what it keeps in memory and writes the rest
 	// to disk, so the body needs a limit of its own: a file and its form fields.
 	r.Body = http.MaxBytesReader(w, r.Body, 101<<20)
+	// The server removes the files of its own request only, and the router hands out a
+	// copy of it. A parse that fails on the query has stored its files already.
+	defer func() {
+		if r.MultipartForm != nil {
+			_ = r.MultipartForm.RemoveAll()
+		}
+	}()
 	if err := r.ParseMultipartForm(100 << 20); err != nil { // #nosec G120 -- the body is limited above
 		var tooLarge *http.MaxBytesError
 		if errors.As(err, &tooLarge) {
@@ -274,8 +281,6 @@ func (h *FileHandler) Upload(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "failed to parse multipart form")
 		return
 	}
-	// The server removes the files of its own request only, and the router hands out a copy of it.
-	defer func() { _ = r.MultipartForm.RemoveAll() }()
 
 	path := r.FormValue("path")
 	if path == "" {
