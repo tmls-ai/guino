@@ -45,7 +45,6 @@ sandbox:
   default_cpu: 1000000000        # NanoCPUs (1e9 = 1 core)
   default_memory: 536870912      # bytes (512MB)
   default_pid_limit: 256
-  warm_pool_size: 0              # INERT, no warm pool exists yet
   allow_volumes: true
   allow_shared_volumes: true
   allow_s3: true

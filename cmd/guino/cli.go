@@ -2,9 +2,12 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"slices"
+	"strconv"
+	"strings"
 	"text/tabwriter"
 	"time"
 
@@ -14,13 +17,16 @@ import (
 	"github.com/tmls-ai/guino/pkg/client"
 )
 
-func getClient(cmd *cobra.Command) *client.Client {
+func getClient(cmd *cobra.Command) (*client.Client, error) {
 	serverURL, _ := cmd.Flags().GetString("server")
 	if serverURL == "" {
 		serverURL = config.Env("URL")
 	}
 	if serverURL == "" {
 		serverURL = "http://localhost:8080"
+	}
+	if !strings.HasPrefix(serverURL, "http://") && !strings.HasPrefix(serverURL, "https://") {
+		return nil, fmt.Errorf("the server address %q must start with http:// or https://, for example http://localhost:8080", serverURL)
 	}
 
 	apiKey := config.Env("API_KEY")
@@ -30,24 +36,46 @@ func getClient(cmd *cobra.Command) *client.Client {
 		opts = append(opts, client.WithAPIKey(apiKey))
 	}
 
-	return client.New(serverURL, opts...)
+	return client.New(serverURL, opts...), nil
+}
+
+// seconds is a flag value that takes a number of seconds or a duration.
+type seconds int
+
+func (s *seconds) String() string { return strconv.Itoa(int(*s)) }
+func (s *seconds) Type() string   { return "seconds" }
+
+func (s *seconds) Set(text string) error {
+	n, err := strconv.Atoi(text)
+	if err != nil {
+		d, derr := time.ParseDuration(text)
+		if derr != nil || d%time.Second != 0 {
+			return errors.New("use whole seconds such as 3600, or a duration such as 90s, 30m or 1h")
+		}
+		n = int(d / time.Second)
+	}
+	*s = seconds(n)
+	return nil
 }
 
 func createCmd() *cobra.Command {
+	var timeout seconds
 	cmd := &cobra.Command{
 		Use:   "create",
 		Short: "Create a new sandbox",
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			c := getClient(cmd)
+			c, err := getClient(cmd)
+			if err != nil {
+				return err
+			}
 
 			image, _ := cmd.Flags().GetString("image")
-			timeout, _ := cmd.Flags().GetInt("timeout")
 			cpu, _ := cmd.Flags().GetInt64("cpu")
 			memory, _ := cmd.Flags().GetInt64("memory")
 
 			cfg := client.SandboxConfig{
 				Image:   image,
-				Timeout: timeout,
+				Timeout: int(timeout),
 				CPU:     cpu,
 				Memory:  memory,
 			}
@@ -63,7 +91,7 @@ func createCmd() *cobra.Command {
 	}
 
 	cmd.Flags().String("image", "", "container image (default: guino/default:latest)")
-	cmd.Flags().Int("timeout", 0, "timeout in seconds")
+	cmd.Flags().Var(&timeout, "timeout", "idle timeout in seconds, or a duration such as 30m or 1h")
 	cmd.Flags().Int64("cpu", 0, "CPU limit in NanoCPUs")
 	cmd.Flags().Int64("memory", 0, "memory limit in bytes")
 
@@ -75,18 +103,25 @@ func lsCmd() *cobra.Command {
 		Use:   "ls",
 		Short: "List sandboxes",
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			c := getClient(cmd)
+			c, err := getClient(cmd)
+			if err != nil {
+				return err
+			}
 
 			sandboxes, err := c.ListSandboxes(context.Background())
 			if err != nil {
 				return err
 			}
 
+			status := func(s string) string { return s }
+			if info, err := os.Stdout.Stat(); err == nil && info.Mode()&os.ModeCharDevice != 0 && os.Getenv("NO_COLOR") == "" {
+				status = colorStatus
+			}
 			w := tabwriter.NewWriter(os.Stdout, 0, 0, 2, ' ', 0)
 			_, _ = fmt.Fprintln(w, "ID\tIMAGE\tSTATUS\tAGE")
 			for _, sb := range sandboxes {
 				age := time.Since(sb.CreatedAt).Truncate(time.Second)
-				_, _ = fmt.Fprintf(w, "%s\t%s\t%s\t%s\n", sb.ID, sb.Image, colorStatus(sb.Status), age)
+				_, _ = fmt.Fprintf(w, "%s\t%s\t%s\t%s\n", sb.ID, sb.Image, status(sb.Status), age)
 			}
 			_ = w.Flush()
 			return nil
@@ -100,7 +135,10 @@ func execCmd() *cobra.Command {
 		Short: "Execute a command in a sandbox",
 		Args:  cobra.MinimumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			c := getClient(cmd)
+			c, err := getClient(cmd)
+			if err != nil {
+				return err
+			}
 			id := args[0]
 
 			cmdArgs := args[1:]
@@ -139,7 +177,10 @@ func rmCmd() *cobra.Command {
 		Short: "Destroy a sandbox",
 		Args:  cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			c := getClient(cmd)
+			c, err := getClient(cmd)
+			if err != nil {
+				return err
+			}
 			if err := c.DestroySandbox(context.Background(), args[0]); err != nil {
 				return err
 			}
@@ -160,7 +201,10 @@ func snapshotCmd() *cobra.Command {
 		Short: "Create a snapshot",
 		Args:  cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			c := getClient(cmd)
+			c, err := getClient(cmd)
+			if err != nil {
+				return err
+			}
 			name, _ := cmd.Flags().GetString("name")
 
 			snap, err := c.CreateSnapshot(context.Background(), args[0], name)
@@ -178,7 +222,10 @@ func snapshotCmd() *cobra.Command {
 		Short: "Restore a sandbox from snapshot",
 		Args:  cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			c := getClient(cmd)
+			c, err := getClient(cmd)
+			if err != nil {
+				return err
+			}
 
 			sb, err := c.RestoreSnapshot(context.Background(), args[0])
 			if err != nil {
@@ -198,7 +245,10 @@ func statsCmd() *cobra.Command {
 		Use:   "stats",
 		Short: "Show system stats",
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			c := getClient(cmd)
+			c, err := getClient(cmd)
+			if err != nil {
+				return err
+			}
 
 			sandboxes, err := c.ListSandboxes(context.Background())
 			if err != nil {

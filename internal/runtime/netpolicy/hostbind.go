@@ -1,6 +1,7 @@
 package netpolicy
 
 import (
+	"errors"
 	"fmt"
 	"path/filepath"
 	"runtime"
@@ -157,6 +158,10 @@ func withinRoot(path, root string) bool {
 	return strings.HasPrefix(p, r)
 }
 
+// ErrMountPath is a request with a wrong path inside the sandbox. Its text may
+// be shown to the caller; the other errors of ValidateHostBind describe the host.
+var ErrMountPath = errors.New("invalid mount path")
+
 // ValidateHostBind checks one request against the operator's roots.
 //
 // `resolve` must resolve symlinks; a bind is validated on where the path really
@@ -169,10 +174,10 @@ func ValidateHostBind(req HostBindRequest, roots []HostBindRoot, resolve pathRes
 		return zero, fmt.Errorf("host_path is required")
 	}
 	if req.MountPath == "" {
-		return zero, fmt.Errorf("mount_path is required")
+		return zero, fmt.Errorf("%w: mount_path is required", ErrMountPath)
 	}
 	if !filepath.IsAbs(req.MountPath) {
-		return zero, fmt.Errorf("mount_path %q must be absolute", req.MountPath)
+		return zero, fmt.Errorf("%w: mount_path %q must be absolute", ErrMountPath, req.MountPath)
 	}
 	if len(roots) == 0 {
 		return zero, fmt.Errorf("host binds are not configured: no allowed roots")

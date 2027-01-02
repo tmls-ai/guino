@@ -6,6 +6,7 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -109,4 +110,28 @@ func TestMissingHostBindDirIsCreatedOnlyInsideARoot(t *testing.T) {
 	assert.Empty(t, entries, "nothing may be created outside the root")
 	_, err = os.Stat(filepath.Join(filepath.Dir(root), "escape"))
 	assert.True(t, os.IsNotExist(err))
+}
+
+// A refusal must not tell which paths exist on the host.
+func TestRefusedHostPathsLookAlike(t *testing.T) {
+	root, err := filepath.EvalSymlinks(t.TempDir())
+	require.NoError(t, err)
+	outside := t.TempDir()
+	require.NoError(t, os.Symlink(outside, filepath.Join(root, "link-there")))
+	require.NoError(t, os.Symlink(filepath.Join(outside, "no"), filepath.Join(root, "link-none")))
+	eng, _ := newHostBindEngine(t, netpolicy.Policy{
+		HostBindsEnabled: true,
+		HostBindRoots:    []netpolicy.HostBindRoot{{Path: root}},
+	})
+	refusal := func(p string) string {
+		_, err := eng.CreateSandbox(context.Background(), runtime.SandboxConfig{
+			HostBinds: []runtime.HostBind{{HostPath: p, MountPath: "/mnt/x"}},
+		})
+		require.ErrorIs(t, err, ErrHostBindRejected, p)
+		return strings.ReplaceAll(err.Error(), p, "PATH")
+	}
+	want := refusal(outside)
+	for _, p := range []string{filepath.Join(outside, "no"), "/etc", "/etc/../nothing", filepath.Join(root, "link-there"), filepath.Join(root, "link-none")} {
+		assert.Equal(t, want, refusal(p), p)
+	}
 }

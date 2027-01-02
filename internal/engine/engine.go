@@ -634,6 +634,13 @@ func (e *Engine) DestroySandbox(ctx context.Context, id string) error {
 	return nil
 }
 
+// refuseHostPath gives one answer for every refused host path, so a caller
+// cannot tell which paths exist on the host. The log has the reason.
+func (e *Engine) refuseHostPath(b runtime.HostBind, reason error) error {
+	e.logger.Warn("host bind refused", "host_path", b.HostPath, "reason", reason)
+	return fmt.Errorf("%w: host_path %q is not usable: it must be absolute and lead to a directory inside an allowed root (sandbox.host_bind_roots); the server log has the reason", ErrHostBindRejected, b.HostPath)
+}
+
 // resolveHostBinds validates each requested bind against the operator's roots.
 func (e *Engine) resolveHostBinds(requested []runtime.HostBind) ([]runtime.HostBind, error) {
 	if !e.netPolicy.HostBindsEnabled {
@@ -642,7 +649,7 @@ func (e *Engine) resolveHostBinds(requested []runtime.HostBind) ([]runtime.HostB
 	out := make([]runtime.HostBind, 0, len(requested))
 	for _, b := range requested {
 		if err := e.createMissingBindDir(b); err != nil {
-			return nil, fmt.Errorf("%w: %w", ErrHostBindRejected, err)
+			return nil, e.refuseHostPath(b, err)
 		}
 		got, err := netpolicy.ValidateHostBind(
 			netpolicy.HostBindRequest{
@@ -653,8 +660,11 @@ func (e *Engine) resolveHostBinds(requested []runtime.HostBind) ([]runtime.HostB
 			e.netPolicy.HostBindRoots,
 			filepath.EvalSymlinks,
 		)
-		if err != nil {
+		if errors.Is(err, netpolicy.ErrMountPath) {
 			return nil, fmt.Errorf("%w: %w", ErrHostBindRejected, err)
+		}
+		if err != nil {
+			return nil, e.refuseHostPath(b, err)
 		}
 		// Directories only: a root that holds a socket (a user's
 		// ~/.docker/run/docker.sock) must not hand that socket out on its own.
