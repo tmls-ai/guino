@@ -61,12 +61,14 @@ func DefaultPressureThresholds() PressureThresholds {
 	}
 }
 
-// pressureDebounceSamples is the number of consecutive readings at a new level
-// required before transitioning (hysteresis / flapping prevention).
+// pressureDebounceSamples is the number of consecutive readings above (or below)
+// the current level required before transitioning (hysteresis / flapping
+// prevention).
 const pressureDebounceSamples = 2
 
 // PressureMonitor observes host memory pressure and notifies listeners.
-// It implements hysteresis: a level change requires 2 consecutive matching readings.
+// It implements hysteresis: a level change requires 2 consecutive readings on the
+// same side of the current level, and goes to the nearer of the two.
 type PressureMonitor struct {
 	backend    MemoryBackend
 	interval   time.Duration
@@ -186,19 +188,26 @@ func (pm *PressureMonitor) sample() {
 
 	pm.mu.Lock()
 
-	// Hysteresis: require 2 consecutive readings at the same level to transition
+	// Hysteresis: 2 consecutive readings on the same side of the current level
+	// are required. They need not be the same level: usage that moves between
+	// critical and emergency has left normal all the same.
 	if newLevel != pm.currentLevel {
-		if newLevel == pm.pendingLevel {
+		switch {
+		case newLevel > pm.currentLevel && pm.pendingLevel > pm.currentLevel:
+			pm.pendingLevel = min(pm.pendingLevel, newLevel)
 			pm.pendingCount++
-		} else {
+		case newLevel < pm.currentLevel && pm.pendingLevel < pm.currentLevel:
+			pm.pendingLevel = max(pm.pendingLevel, newLevel)
+			pm.pendingCount++
+		default:
 			pm.pendingLevel = newLevel
 			pm.pendingCount = 1
 		}
 
 		if pm.pendingCount >= pressureDebounceSamples {
 			oldLevel = pm.currentLevel
+			newLevel = pm.pendingLevel
 			pm.currentLevel = newLevel
-			pm.pendingLevel = newLevel
 			pm.pendingCount = 0
 			shouldNotify = true
 
