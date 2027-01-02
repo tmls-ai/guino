@@ -206,6 +206,27 @@ func migrationMCP(t *testing.T, bin string) {
 	require.Equal(t, "diagnostic", executed.Stderr)
 	require.Equal(t, 7, executed.ExitCode)
 	call("destroy_sandbox", map[string]string{"sandbox_id": sandbox.ID}, nil)
+
+	// A snapshot of a writable sandbox brings back what was added to its root.
+	var writable struct{ ID string }
+	call("create_sandbox", map[string]any{"image": netTestImage, "network_mode": "none", "writable_rootfs": true}, &writable)
+	p.containers = append(p.containers, writable.ID)
+	call("exec", map[string]any{"sandbox_id": writable.ID, "cmd": []string{"sh", "-c", "echo kept > /marker"}}, &executed)
+	require.Zero(t, executed.ExitCode, executed.Stderr)
+	var snapshot struct {
+		ID string `json:"snapshot_id"`
+	}
+	call("snapshot_create", map[string]string{"sandbox_id": writable.ID}, &snapshot)
+	t.Cleanup(func() { _, _ = migrationDocker("rmi", "-f", "den/snapshot:"+snapshot.ID) })
+	var restored struct {
+		ID string `json:"sandbox_id"`
+	}
+	call("snapshot_restore", map[string]string{"snapshot_id": snapshot.ID}, &restored)
+	p.containers = append(p.containers, restored.ID)
+	call("exec", map[string]any{"sandbox_id": restored.ID, "cmd": []string{"cat", "/marker"}}, &executed)
+	require.Equal(t, "kept\n", executed.Stdout)
+	call("destroy_sandbox", map[string]string{"sandbox_id": restored.ID}, nil)
+	call("destroy_sandbox", map[string]string{"sandbox_id": writable.ID}, nil)
 	var remaining struct{ Sandboxes []json.RawMessage }
 	call("list_sandboxes", map[string]any{}, &remaining)
 	require.Empty(t, remaining.Sandboxes)

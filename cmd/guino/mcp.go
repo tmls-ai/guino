@@ -2,10 +2,13 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
 	"os"
+	"os/signal"
 	"path/filepath"
+	"syscall"
 
 	"github.com/spf13/cobra"
 
@@ -86,8 +89,19 @@ func mcpCmd() *cobra.Command {
 				netpolicy.Policy{DefaultMode: runtime.NetworkMode(cfg.Runtime.DefaultNetworkMode)},
 				logger)
 
+			// A client that died takes stdout with it: writing there must not
+			// kill the process before the session is cleaned up.
+			signal.Ignore(syscall.SIGPIPE)
+			ctx, stop := signal.NotifyContext(ctx, syscall.SIGINT, syscall.SIGTERM)
+			defer stop()
+			context.AfterFunc(ctx, stop) // a second signal ends the process at once
+
 			srv := mcp.NewServer(eng, logger)
-			return srv.Run(ctx)
+			defer srv.Close()
+			if err := srv.Run(ctx); !errors.Is(err, context.Canceled) {
+				return err
+			}
+			return nil
 		},
 	}
 }

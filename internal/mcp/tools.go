@@ -53,7 +53,8 @@ type createSandboxArgs struct {
 	// isolation) are accepted; any other value is rejected by the engine
 	// validator. No omitempty — the field is invariant-exempt (an MCP arg
 	// struct, not a serialized invariant surface).
-	NetworkMode runtime.NetworkMode `json:"network_mode"`
+	NetworkMode    runtime.NetworkMode `json:"network_mode"`
+	WritableRootfs bool                `json:"writable_rootfs"`
 }
 
 func toolCreateSandbox(s *Server) ToolDef {
@@ -89,6 +90,10 @@ Typical workflow: create_sandbox → exec/write_file → destroy_sandbox.`,
 					"enum":        []string{"", "none"},
 					"description": "Per-sandbox network override. Only \"\" (inherit the server default) or \"none\" (no network at all) are accepted; a per-sandbox value may only increase isolation.",
 				},
+				"writable_rootfs": map[string]any{
+					"type":        "boolean",
+					"description": "Make the root filesystem writable, so packages can be installed and a snapshot keeps them. Read-only if omitted.",
+				},
 			},
 		},
 		Handler: func(ctx context.Context, raw json.RawMessage) (string, error) {
@@ -100,10 +105,11 @@ Typical workflow: create_sandbox → exec/write_file → destroy_sandbox.`,
 			}
 
 			cfg := runtime.SandboxConfig{
-				Image:       args.Image,
-				CPU:         args.CPU,
-				Memory:      args.Memory,
-				NetworkMode: args.NetworkMode,
+				Image:          args.Image,
+				CPU:            args.CPU,
+				Memory:         args.Memory,
+				NetworkMode:    args.NetworkMode,
+				WritableRootfs: args.WritableRootfs,
 			}
 			if args.Timeout > 0 {
 				cfg.Timeout = time.Duration(args.Timeout) * time.Second
@@ -120,6 +126,7 @@ Typical workflow: create_sandbox → exec/write_file → destroy_sandbox.`,
 				}
 				return "", err
 			}
+			s.own(sb.ID)
 
 			return marshalResult(map[string]any{
 				"id":     sb.ID,
@@ -186,8 +193,7 @@ Correct: ["python3", "-c", "print(2+2)"]  Wrong: ["python3 -c 'print(2+2)'"]`,
 				Cmd:     args.Cmd,
 				Env:     args.Env,
 				WorkDir: args.WorkDir,
-				// Calls run one after another: a command without an end would
-				// block every other one.
+				// A command without an end would keep its call slot for good.
 				Timeout: maxExecTimeout,
 			}
 			if args.Timeout > 0 && args.Timeout < int(maxExecTimeout/time.Second) {
@@ -614,6 +620,7 @@ func toolSnapshotRestore(s *Server) ToolDef {
 			if err != nil {
 				return "", err
 			}
+			s.own(sb.ID)
 
 			return marshalResult(map[string]any{
 				"sandbox_id": sb.ID,

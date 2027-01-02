@@ -41,7 +41,7 @@ After connecting, ask the agent to create an `ubuntu:24.04` sandbox, execute `ec
 
 | Tool | Parameters | Description |
 |------|------------|-------------|
-| `create_sandbox` | `image?`, `timeout?`, `cpu?`, `memory?`, `network_mode?` | Create a sandbox; timeout in seconds, CPU in NanoCPUs, memory in bytes |
+| `create_sandbox` | `image?`, `timeout?`, `cpu?`, `memory?`, `network_mode?`, `writable_rootfs?` | Create a sandbox; timeout in seconds, CPU in NanoCPUs, memory in bytes; set `writable_rootfs` to install packages and keep them in a snapshot (read-only by default) |
 | `exec` | `sandbox_id`, `cmd`, `env?`, `workdir?`, `timeout?` | Execute command arguments and return output/exit status; when `timeout` passes (default and max 300 seconds), the call fails with the output so far |
 | `read_file` | `sandbox_id`, `path` | Read a file; binary content is base64 encoded |
 | `write_file` | `sandbox_id`, `path`, `content` | Write a file |
@@ -63,7 +63,9 @@ MCP client → stdio JSON-RPC → guino mcp → Engine → Docker
 
 MCP creates its own engine and store directly. It does not require or communicate with `guino serve`; API authentication settings do not authenticate the stdio transport. Trust in the local process and the client's tool approvals controls access. Guino advertises MCP protocol version `2024-11-05`.
 
-Explicitly destroy sandboxes when finished. Do not rely on closing an MCP client to clean everything up: abrupt process exit can leave Docker resources behind, and the expiry loop only runs while the engine is active.
+Up to 16 tool calls run side by side; further ones wait. `notifications/cancelled` ends a call, which then gets no answer. Wait for a call's answer before sending one that depends on it.
+
+Explicitly destroy sandboxes when finished. When stdin closes, or on SIGINT or SIGTERM, Guino cancels the running calls and destroys the sandboxes this session created; kept sandboxes and those of earlier sessions stay. A killed or crashed process cannot clean up and leaves Docker resources behind, and the expiry loop only runs while the engine is active.
 
 ## Troubleshooting
 
