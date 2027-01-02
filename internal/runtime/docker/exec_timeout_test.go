@@ -243,3 +243,17 @@ func TestExecStream_KeepsCharactersWhole(t *testing.T) {
 		require.Equal(t, want, got.String())
 	}
 }
+
+// The same through ExecStream itself, which has to send its output by way of pump.
+func TestExecStream_SendsWholeCharacters(t *testing.T) {
+	t.Parallel()
+	want := "a" + strings.Repeat("é", 5000)
+	var got strings.Builder
+	for _, m := range streamTypes(t, fakeExec{tail: want}, 4*time.Second) {
+		require.True(t, utf8.ValidString(m.Data), "a cut character")
+		if m.Type == "stdout" {
+			got.WriteString(m.Data)
+		}
+	}
+	require.Equal(t, "first\n"+want, got.String())
+}

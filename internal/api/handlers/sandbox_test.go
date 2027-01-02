@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
@@ -439,4 +440,40 @@ func TestSnapshotHandler_Restore(t *testing.T) {
 		return "", fmt.Errorf("%w: %s", runtime.ErrSnapshotNotFound, id)
 	}
 	assert.Equal(t, http.StatusNotFound, restore().Code)
+}
+
+// The limit holds while the body arrives: what is over it never reaches the disk.
+func TestFileHandler_Upload_StopsReadingAtTheLimit(t *testing.T) {
+	head := "--b\r\nContent-Disposition: form-data; name=\"file\"; filename=\"a\"\r\n\r\n"
+	rest := &io.LimitedReader{R: zeros{}, N: 2 * maxUploadSize}
+	req := httptest.NewRequest("POST", "/upload", io.MultiReader(strings.NewReader(head), rest))
+	req.Header.Set("Content-Type", "multipart/form-data; boundary=b")
+	w := httptest.NewRecorder()
+	NewFileHandler(newTestEngine(t), slog.Default()).Upload(w, req)
+	assert.Equal(t, http.StatusRequestEntityTooLarge, w.Code)
+	assert.Greater(t, rest.N, int64(maxUploadSize/2))
+}
+
+type zeros struct{}
+
+func (zeros) Read(p []byte) (int, error) { clear(p); return len(p), nil }
+
+// noSnapshots is a runtime that knows no snapshot.
+type noSnapshots struct{ *enginetest.MockRuntime }
+
+func (noSnapshots) RemoveSnapshot(_ context.Context, id string) error {
+	return fmt.Errorf("%w: %s", runtime.ErrSnapshotNotFound, id)
+}
+
+func TestSnapshotHandler_Delete_NotFound(t *testing.T) {
+	st, err := store.NewBoltStore(filepath.Join(t.TempDir(), "test.db"))
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = st.Close() })
+	eng := engine.NewEngine(noSnapshots{enginetest.NewMockRuntime()}, st, config.SandboxConfig{}, config.S3Config{},
+		config.DefaultConfig().Resource, netpolicy.Policy{}, slog.Default())
+	r := chi.NewRouter()
+	r.Delete("/{snapshotId}", NewSnapshotHandler(eng, slog.Default()).Delete)
+	w := httptest.NewRecorder()
+	r.ServeHTTP(w, httptest.NewRequest("DELETE", "/gone", nil))
+	assert.Equal(t, http.StatusNotFound, w.Code)
 }

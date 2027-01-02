@@ -74,3 +74,21 @@ func TestSameOrigin(t *testing.T) {
 		assert.Equal(t, c.want, w.Code, "%q for %q", c.origin, c.allowed)
 	}
 }
+
+// Clients behind a proxy on this machine do not use up each other's limit.
+func TestRateLimiterCountsClientsBehindAProxyApart(t *testing.T) {
+	rl := NewRateLimiter(0.001, 1, 0, 0)
+	defer rl.Close()
+	h := rl.Middleware()(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {}))
+	call := func(client string) int {
+		r := httptest.NewRequest(http.MethodGet, "/api/v1/sandboxes", nil)
+		r.RemoteAddr = "127.0.0.1:1"
+		r.Header.Set("X-Forwarded-For", client)
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, r)
+		return w.Code
+	}
+	assert.Equal(t, http.StatusOK, call("198.51.100.1"))
+	assert.Equal(t, http.StatusOK, call("198.51.100.2"))
+	assert.Equal(t, http.StatusTooManyRequests, call("198.51.100.1"))
+}

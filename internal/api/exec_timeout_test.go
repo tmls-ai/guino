@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
+	"net/http/httptest"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -101,6 +102,56 @@ func TestWriteFile_OutlivesTheServerTimeouts(t *testing.T) {
 	require.NoError(t, err)
 	defer func() { _ = resp.Body.Close() }()
 	assert.Equal(t, http.StatusOK, resp.StatusCode)
+}
+
+// Files and previews may take longer than the server's timeouts too.
+func TestTransfers_OutliveTheServerTimeouts(t *testing.T) {
+	const slow = 1500 * time.Millisecond
+	mock := enginetest.NewMockRuntime()
+	mock.IP = "127.0.0.1"
+	mock.FileFn = func(string) error { time.Sleep(slow); return nil }
+	sandbox := strings.TrimSuffix(execServer(t, mock), "/exec")
+	app := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = io.Copy(w, r.Body)
+	}))
+	t.Cleanup(app.Close)
+	proxy := "/proxy/" + app.URL[strings.LastIndex(app.URL, ":")+1:] + "/"
+	form := "--b\r\nContent-Disposition: form-data; name=\"path\"\r\n\r\n/a\r\n--b\r\n" +
+		"Content-Disposition: form-data; name=\"file\"; filename=\"a\"\r\n\r\nx\r\n--b--\r\n"
+
+	for _, c := range []struct{ name, method, path, body string }{
+		{"read", http.MethodGet, "/files?path=/a", ""},
+		{"download", http.MethodGet, "/files/download?path=/a", ""},
+		{"upload", http.MethodPost, "/files/upload", form},
+		{"preview", http.MethodPost, proxy, "first and last"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			var body io.Reader
+			if c.body != "" {
+				pr, pw := io.Pipe()
+				go func() {
+					_, _ = io.WriteString(pw, c.body[:5])
+					time.Sleep(slow)
+					_, _ = io.WriteString(pw, c.body[5:])
+					_ = pw.Close()
+				}()
+				body = pr
+			}
+			req, err := http.NewRequest(c.method, sandbox+c.path, body)
+			require.NoError(t, err)
+			req.Header.Set("Content-Type", "multipart/form-data; boundary=b")
+			resp, err := http.DefaultClient.Do(req)
+			require.NoError(t, err)
+			defer func() { _ = resp.Body.Close() }()
+			got, err := io.ReadAll(resp.Body)
+			require.NoError(t, err)
+			assert.Equal(t, http.StatusOK, resp.StatusCode, string(got))
+			if c.name == "preview" {
+				assert.Equal(t, c.body, string(got))
+			}
+		})
+	}
 }
 
 // The body of an upload has a limit before it is written to the disk.
