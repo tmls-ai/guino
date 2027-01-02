@@ -64,7 +64,7 @@ guino create --image node:20 --memory 268435456 --cpu 500000000
 
 ```
 ID                     IMAGE           STATUS    AGE
-d6jcj6a9qf76oti2r2sg  ubuntu:22.04    running   5m
+d6jcj6a9qf76oti2r2sg  ubuntu:24.04    running   5m
 ```
 
 ### `guino exec`

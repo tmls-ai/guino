@@ -39,9 +39,9 @@ runtime:
   sandbox_dns: []                # IPv4 DNS servers for every sandbox; empty keeps Docker's
 
 sandbox:
-  default_image: "ubuntu:22.04"
+  default_image: "guino/default:latest"
   default_timeout: "30m"
-  max_sandboxes: 50
+  max_sandboxes: 100
   default_cpu: 1000000000        # NanoCPUs (1e9 = 1 core)
   default_memory: 536870912      # bytes (512MB)
   default_pid_limit: 256

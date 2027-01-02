@@ -60,7 +60,7 @@ Content-Type: application/json
 Request body:
 ```json
 {
-  "image": "ubuntu:22.04",
+  "image": "ubuntu:24.04",
   "env": {"MY_VAR": "value"},
   "workdir": "/home/sandbox",
   "timeout": 1800,
@@ -90,7 +90,7 @@ Response `201 Created`:
 ```json
 {
   "id": "d6jcj6a9qf76oti2r2sg",
-  "image": "ubuntu:22.04",
+  "image": "ubuntu:24.04",
   "status": "running",
   "created_at": "2026-03-03T11:44:25.809Z",
   "expires_at": "2026-03-03T12:14:25.809Z"
@@ -164,7 +164,7 @@ Response `200 OK`:
 [
   {
     "id": "d6jcj6a9qf76oti2r2sg",
-    "image": "ubuntu:22.04",
+    "image": "ubuntu:24.04",
     "status": "running",
     "created_at": "2026-03-03T11:44:25.809Z",
     "expires_at": "2026-03-03T12:14:25.809Z"
@@ -182,7 +182,7 @@ Response `200 OK`:
 ```json
 {
   "id": "d6jcj6a9qf76oti2r2sg",
-  "image": "ubuntu:22.04",
+  "image": "ubuntu:24.04",
   "status": "running",
   "created_at": "2026-03-03T11:44:25.809Z",
   "expires_at": "2026-03-03T12:14:25.809Z"
