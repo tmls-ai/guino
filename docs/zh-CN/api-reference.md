@@ -424,6 +424,28 @@ GET /api/v1/stats
 
 ---
 
+## 其他端点
+
+以下端点的请求字段和响应见[英文 API 参考](../api-reference.md)。
+
+```
+POST   /api/v1/sandboxes/{id}/start                → 启动已停止的沙箱
+POST   /api/v1/sandboxes/{id}/lease                → 在 ttl_seconds 秒内不因空闲被回收
+POST   /api/v1/sandboxes/{id}/archive              → 保存状态并移除沙箱
+POST   /api/v1/drain                               → 此主机不再接受新沙箱
+GET    /api/v1/sandboxes/{id}/files/stat           → 获取文件信息
+POST   /api/v1/sandboxes/{id}/files/s3-import      → 从 S3 导入文件
+POST   /api/v1/sandboxes/{id}/files/s3-export      → 导出文件到 S3
+POST   /api/v1/sandboxes/{id}/sessions             → 创建会话
+GET    /api/v1/sandboxes/{id}/sessions             → 列出会话
+POST   /api/v1/sandboxes/{id}/sessions/{name}/exec → 在会话中执行命令
+GET    /api/v1/sandboxes/{id}/sessions/{name}/logs → 读取会话日志
+DELETE /api/v1/sandboxes/{id}/sessions/{name}      → 删除会话
+GET    /api/v1/resources                           → 主机内存与压力
+```
+
+---
+
 ## 错误响应
 
 所有错误遵循统一格式：
