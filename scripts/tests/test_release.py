@@ -21,6 +21,27 @@ class ReleaseTests(unittest.TestCase):
         (self.root / "sdk/typescript/package.json").write_text(json.dumps({"name": "@tmls-ai/guino", "version": "0.1.0"}))
         (self.root / "sdk/python/pyproject.toml").write_text('[project]\nname = "guino"\nversion = "0.1.0"\n')
 
+    def test_release_please_raises_every_version(self):
+        root = Path(__file__).resolve().parents[2]
+        package = json.loads((root / "release-please-config.json").read_text())["packages"]["."]
+        # In the config it pins every later release to the same version.
+        self.assertNotIn("release-as", package)
+        files = {entry["path"]: entry["type"] for entry in package["extra-files"]}
+        version = json.loads((root / "sdk/typescript/package.json").read_text())["version"]
+        for path in (
+            "sdk/typescript/package.json",
+            "sdk/python/pyproject.toml",
+            "sdk/python/uv.lock",
+            "sdk/python/src/guino/__init__.py",
+            "internal/mcp/server.go",
+        ):
+            with self.subTest(path=path):
+                lines = (root / path).read_text().splitlines()
+                if files.get(path) == "generic":
+                    lines = [line for line in lines if "x-release-please-version" in line]
+                self.assertIn(path, files)
+                self.assertTrue(any(f'"{version}"' in line for line in lines))
+
     def test_guino_release(self):
         release.check(self.root, "v0.1.0")
 
