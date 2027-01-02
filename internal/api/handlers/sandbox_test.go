@@ -10,6 +10,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -452,6 +453,23 @@ func TestFileHandler_Upload_StopsReadingAtTheLimit(t *testing.T) {
 	NewFileHandler(newTestEngine(t), slog.Default()).Upload(w, req)
 	assert.Equal(t, http.StatusRequestEntityTooLarge, w.Code)
 	assert.Greater(t, rest.N, int64(maxUploadSize/2))
+}
+
+// A file over the memory limit goes to disk on the way and must not stay there.
+func TestFileHandler_Upload_LeavesNoTempFile(t *testing.T) {
+	tmp := t.TempDir()
+	t.Setenv("TMPDIR", tmp)
+	head := "--b\r\nContent-Disposition: form-data; name=\"path\"\r\n\r\n/a\r\n" +
+		"--b\r\nContent-Disposition: form-data; name=\"file\"; filename=\"a\"\r\n\r\n"
+	body := io.MultiReader(strings.NewReader(head), io.LimitReader(zeros{}, maxUploadSize+1), strings.NewReader("\r\n--b--\r\n"))
+	req := httptest.NewRequest("POST", "/upload", body)
+	req.Header.Set("Content-Type", "multipart/form-data; boundary=b")
+	w := httptest.NewRecorder()
+	NewFileHandler(newTestEngine(t), slog.Default()).Upload(w, req)
+	assert.Equal(t, http.StatusRequestEntityTooLarge, w.Code)
+	left, err := os.ReadDir(tmp)
+	require.NoError(t, err)
+	assert.Empty(t, left)
 }
 
 type zeros struct{}
