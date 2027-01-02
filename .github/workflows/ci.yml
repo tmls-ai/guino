@@ -175,6 +175,7 @@ jobs:
           export DOCKER_HOST=tcp://docker:2375
           docker pull busybox:latest
           docker pull alpine:latest
+          docker build -t guino/default:latest images/default/
           docker network create guino-ci-minio
           docker run -d --name guino-ci-minio --network guino-ci-minio \
             --network-alias minio -p 9000:9000 \
@@ -257,6 +258,7 @@ jobs:
           set -euo pipefail
           docker pull busybox:latest
           docker pull alpine:latest
+          docker build -t guino/default:latest images/default/
           docker network create den-minio-net >/dev/null
           docker run -d --name den-minio \
             --network den-minio-net --network-alias minio \

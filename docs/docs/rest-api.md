@@ -82,7 +82,7 @@ POST /api/v1/sandboxes
 | `storage.volumes[].name` | string | Volume name (auto-prefixed with `den-`) |
 | `storage.volumes[].mount_path` | string | Mount path inside container |
 | `storage.volumes[].read_only` | bool | Read-only mount |
-| `storage.tmpfs[].path` | string | Tmpfs mount path |
+| `storage.tmpfs[].path` | string | Tmpfs mount path. A tmpfs under `/home` gets mode 1777, so any image user can write there |
 | `storage.tmpfs[].size` | string | Size (e.g. `256m`, `1g`) |
 | `storage.tmpfs[].options` | string | Mount options (`rw,noexec,nosuid`) |
 | `storage.s3.mode` | string | `hooks` or `on_demand` |

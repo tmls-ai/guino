@@ -11,4 +11,4 @@ Replace both paths with actual absolute paths. In Claude Code, use `/mcp` to che
 
 For project-scoped setup, use `--scope project` instead of `--scope user`; Claude Code writes `.mcp.json`. Review a project's MCP configuration before trusting it. The Claude Desktop configuration file is a different integration and is not the Claude Code config path.
 
-Ask Claude to create an Ubuntu sandbox, execute `echo Hello from Guino`, show the result and destroy the sandbox. Do not run the same Guino runtime from another client concurrently.
+Ask Claude to create an `ubuntu:24.04` sandbox, execute `echo Hello from Guino`, show the result and destroy the sandbox. Do not run the same Guino runtime from another client concurrently.

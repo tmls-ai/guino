@@ -126,7 +126,7 @@ Response `201 Created`:
 | `storage.volumes[].name` | string | Volume name (auto-prefixed with `den-`) |
 | `storage.volumes[].mount_path` | string | Mount path inside container |
 | `storage.volumes[].read_only` | bool | Mount as read-only (default `false`) |
-| `storage.tmpfs` | array | Tmpfs mount overrides. A volume on the path of a default tmpfs takes its place; naming one path as both answers `400` |
+| `storage.tmpfs` | array | Tmpfs mount overrides. A volume on the path of a default tmpfs takes its place; naming one path as both answers `400`. A tmpfs under `/home` gets mode 1777, so any image user can write there |
 | `storage.tmpfs[].path` | string | Mount path |
 | `storage.tmpfs[].size` | string | Size (e.g. `256m`, `1g`) |
 | `storage.tmpfs[].options` | string | Mount options (e.g. `rw,noexec,nosuid`) |
