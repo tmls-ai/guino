@@ -12,7 +12,7 @@
 
 ## 本地运行
 
-需要运行中的 Docker、Docker socket 访问权限，以及 Go **1.25.7 或更新版本**。在本仓库目录中执行：
+需要运行中的 Docker、Docker socket 访问权限，以及 Go **1.27.5 或更新版本**。在本仓库目录中执行：
 
 ```bash
 go build -o bin/guino ./cmd/guino

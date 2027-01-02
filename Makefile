@@ -24,10 +24,10 @@ test-sdk:
 e2e-network:
 	./scripts/e2e-network.sh
 
-# Pinned to golangci-lint v2.12.2 (matches .github/workflows/ci.yml). Install
+# Pinned to golangci-lint v2.16.0 (matches .github/workflows/ci.yml). Install
 # locally with the exact pin so local results match CI:
-#   curl -sSfL https://raw.githubusercontent.com/golangci/golangci-lint/v2.12.2/install.sh \
-#     | sh -s -- -b $(shell go env GOPATH)/bin v2.12.2
+#   curl -sSfL https://raw.githubusercontent.com/golangci/golangci-lint/v2.16.0/install.sh \
+#     | sh -s -- -b $(shell go env GOPATH)/bin v2.16.0
 lint:
 	golangci-lint run ./...
 
