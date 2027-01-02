@@ -2,9 +2,11 @@ package api
 
 import (
 	"context"
-	"fmt"
 	"log/slog"
+	"net"
 	"net/http"
+	"strconv"
+	"strings"
 	"time"
 
 	"github.com/go-chi/chi/v5"
@@ -70,7 +72,7 @@ func NewServer(eng *engine.Engine, rt runtime.Runtime, cfg *config.Config, logge
 	r.Handle("/*", dashboard.Handler())
 
 	s.httpServer = &http.Server{
-		Addr:         fmt.Sprintf("%s:%d", cfg.Server.Host, cfg.Server.Port),
+		Addr:         listenAddr(cfg.Server),
 		Handler:      r,
 		ReadTimeout:  30 * time.Second,
 		WriteTimeout: 120 * time.Second,
@@ -184,4 +186,9 @@ func RegisterRoutes(r chi.Router, eng *engine.Engine, rt runtime.Runtime, cfg *c
 		// WebSocket exec
 		r.Get("/sandboxes/{id}/exec/stream", wsH.Handle)
 	})
+}
+
+// listenAddr puts an IPv6 host in brackets, which it may already have.
+func listenAddr(s config.ServerConfig) string {
+	return net.JoinHostPort(strings.Trim(s.Host, "[]"), strconv.Itoa(s.Port))
 }

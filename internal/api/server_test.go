@@ -51,3 +51,13 @@ func TestHostControlRoutesNeedAuth(t *testing.T) {
 		}
 	}
 }
+
+func TestServerAddrOfAnIPv6Host(t *testing.T) {
+	for host, want := range map[string]string{"::1": "[::1]:8080", "[::1]": "[::1]:8080", "127.0.0.1": "127.0.0.1:8080", "": ":8080"} {
+		cfg := config.DefaultConfig()
+		cfg.Server.Host, cfg.Server.Port = host, 8080
+		if got := listenAddr(cfg.Server); got != want {
+			t.Errorf("host %q: %q, want %q", host, got, want)
+		}
+	}
+}
