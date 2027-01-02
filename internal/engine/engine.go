@@ -930,7 +930,7 @@ type heldStream struct {
 }
 
 func (s *heldStream) Close() error {
-	s.release()
+	defer s.release() // after the command was ended, which needs the sandbox
 	return s.ExecStream.Close()
 }
 

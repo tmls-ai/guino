@@ -19,6 +19,8 @@ export class GuinoError extends Error {
   readonly stderr?: string;
   /** True when that output was longer than the server keeps. */
   readonly truncated?: boolean;
+  /** With `kill_on_timeout`: whether the command that timed out was ended. */
+  readonly killed?: boolean;
 
   constructor(
     public readonly statusCode: number,
@@ -31,6 +33,7 @@ export class GuinoError extends Error {
     this.stdout = body.stdout;
     this.stderr = body.stderr;
     this.truncated = body.truncated;
+    this.killed = body.killed;
   }
 }
 
@@ -139,6 +142,7 @@ class HttpClient {
  */
 export class Sandbox {
   private readonly http: HttpClient;
+  private readonly requireFeature: (feature: string) => Promise<void>;
 
   /** Unique identifier of this sandbox. */
   readonly id: string;
@@ -155,7 +159,12 @@ export class Sandbox {
   /** The labels this sandbox was created with. */
   readonly labels: Record<string, string>;
 
-  constructor(info: SandboxInfo, http: HttpClient) {
+  constructor(
+    info: SandboxInfo,
+    http: HttpClient,
+    requireFeature: (feature: string) => Promise<void>,
+  ) {
+    this.requireFeature = requireFeature;
     this.id = info.id;
     this.image = info.image;
     this.status = info.status;
@@ -167,7 +176,8 @@ export class Sandbox {
   /**
    * Execute a command inside the sandbox.
    * @param cmd - Command and arguments as an array of strings.
-   * @param options - Optional execution options (env, workdir, timeout).
+   * @param options - Optional execution options (env, workdir, timeout,
+   * kill_on_timeout).
    * @returns The execution result with exit code, stdout, and stderr.
    */
   async exec(cmd: string[], options?: ExecOptions): Promise<ExecResult> {
@@ -175,6 +185,10 @@ export class Sandbox {
     if (options?.env) body.env = options.env;
     if (options?.workdir) body.workdir = options.workdir;
     if (options?.timeout) body.timeout = options.timeout;
+    if (options?.kill_on_timeout) {
+      await this.requireFeature("exec_kill_on_timeout");
+      body.kill_on_timeout = true;
+    }
 
     return this.http.request<ExecResult>(
       "POST",
@@ -324,6 +338,10 @@ export class SandboxManager {
     this.http = new HttpClient(baseUrl, headers);
   }
 
+  private wrap(info: SandboxInfo): Sandbox {
+    return new Sandbox(info, this.http, (f) => this.requireFeature(f));
+  }
+
   /**
    * Fail fast if the server does not advertise `feature`. Lazy and scoped:
    * only invoked when the corresponding option is actually used, so servers
@@ -359,7 +377,7 @@ export class SandboxManager {
       "/api/v1/sandboxes",
       config,
     );
-    return new Sandbox(info, this.http);
+    return this.wrap(info);
   }
 
   /**
@@ -377,7 +395,7 @@ export class SandboxManager {
       "GET",
       query ? `/api/v1/sandboxes?${query}` : "/api/v1/sandboxes",
     );
-    return infos.map((info) => new Sandbox(info, this.http));
+    return infos.map((info) => this.wrap(info));
   }
 
   /**
@@ -390,7 +408,7 @@ export class SandboxManager {
       "GET",
       `/api/v1/sandboxes/${id}`,
     );
-    return new Sandbox(info, this.http);
+    return this.wrap(info);
   }
 
   /**
@@ -414,7 +432,7 @@ export class SandboxManager {
       "POST",
       `/api/v1/snapshots/${snapshotId}/restore`,
     );
-    return new Sandbox(result, this.http);
+    return this.wrap(result);
   }
 
   /**

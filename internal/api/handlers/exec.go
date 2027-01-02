@@ -28,6 +28,8 @@ type execRequest struct {
 	Env     map[string]string `json:"env,omitempty"`
 	WorkDir string            `json:"workdir,omitempty"`
 	Timeout int               `json:"timeout,omitempty"` // seconds
+	// KillOnTimeout ends the command in the sandbox when its time runs out.
+	KillOnTimeout bool `json:"kill_on_timeout,omitempty"`
 }
 
 type execResponse struct {
@@ -46,6 +48,8 @@ type execTimeoutResponse struct {
 	Stdout    string `json:"stdout"`
 	Stderr    string `json:"stderr"`
 	Truncated bool   `json:"truncated,omitempty"`
+	// Killed answers kill_on_timeout and is absent without it.
+	Killed *bool `json:"killed,omitempty"`
 }
 
 // maxExecTimeout is the longest a synchronous exec may take, and what a request
@@ -75,6 +79,8 @@ func (h *ExecHandler) Exec(w http.ResponseWriter, r *http.Request) {
 		Env:     req.Env,
 		WorkDir: req.WorkDir,
 		Timeout: maxExecTimeout,
+
+		KillOnTimeout: req.KillOnTimeout,
 	}
 	if req.Timeout > 0 && req.Timeout < int(maxExecTimeout/time.Second) {
 		opts.Timeout = time.Duration(req.Timeout) * time.Second
@@ -96,6 +102,7 @@ func (h *ExecHandler) Exec(w http.ResponseWriter, r *http.Request) {
 			body := execTimeoutResponse{Error: runtime.ErrExecTimeout.Error(), Code: errorCode(http.StatusRequestTimeout, err)}
 			if result != nil {
 				body.Stdout, body.Stderr, body.Truncated = result.Stdout, result.Stderr, result.Truncated
+				body.Error, body.Killed = runtime.TimeoutMessage(result.Killed), result.Killed
 			}
 			writeJSON(w, http.StatusRequestTimeout, body)
 			return

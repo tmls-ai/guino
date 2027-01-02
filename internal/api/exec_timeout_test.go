@@ -85,6 +85,25 @@ func TestExec_TimeoutAnswers408WithTheOutput(t *testing.T) {
 	assert.Contains(t, body["error"], "timed out")
 }
 
+// kill_on_timeout reaches the runtime, and its answer reaches the caller.
+func TestExec_KillOnTimeout(t *testing.T) {
+	for _, killed := range []bool{true, false} {
+		mock := enginetest.NewMockRuntime()
+		mock.ExecFn = func(_ context.Context, _ string, opts runtime.ExecOpts) (*runtime.ExecResult, error) {
+			assert.True(t, opts.KillOnTimeout)
+			return &runtime.ExecResult{Killed: &killed}, runtime.ErrExecTimeout
+		}
+		resp, err := http.Post(execServer(t, mock), "application/json", strings.NewReader(`{"cmd":["x"],"kill_on_timeout":true}`))
+		require.NoError(t, err)
+		var body map[string]any
+		require.NoError(t, json.NewDecoder(resp.Body).Decode(&body))
+		_ = resp.Body.Close()
+		assert.Equal(t, http.StatusRequestTimeout, resp.StatusCode)
+		assert.Equal(t, killed, body["killed"])
+		assert.Equal(t, runtime.TimeoutMessage(&killed), body["error"])
+	}
+}
+
 // A file may take longer to arrive than the server's timeouts, and the answer
 // still gets out.
 func TestWriteFile_OutlivesTheServerTimeouts(t *testing.T) {

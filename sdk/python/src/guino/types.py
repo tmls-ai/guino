@@ -154,6 +154,7 @@ class ExecOpts(BaseModel):
     env: dict[str, str] | None = None
     workdir: str | None = None
     timeout: int | None = None  # seconds
+    kill_on_timeout: bool | None = None
 
 
 class S3ImportRequest(BaseModel):

@@ -47,7 +47,10 @@ func dialExec(t *testing.T, stream runtime.ExecStream) *websocket.Conn {
 	t.Cleanup(func() { _ = st.Close() })
 
 	mock := enginetest.NewMockRuntime()
-	mock.ExecStreamFn = func(context.Context, string, runtime.ExecOpts) (runtime.ExecStream, error) {
+	mock.ExecStreamFn = func(_ context.Context, _ string, opts runtime.ExecOpts) (runtime.ExecStream, error) {
+		if opts.KillOnTimeout {
+			return &killedStream{}, nil
+		}
 		return stream, nil
 	}
 	eng := engine.NewEngine(mock, st, config.SandboxConfig{
@@ -97,4 +100,20 @@ func TestFinishedCommandClosesNormally(t *testing.T) {
 	require.NoError(t, conn.WriteJSON(wsExecRequest{Cmd: []string{"true"}}))
 	_, _, err := conn.ReadMessage()
 	require.True(t, websocket.IsCloseError(err, websocket.CloseNormalClosure), "%v", err)
+}
+
+// killedStream is a command that ran out of time and was ended.
+type killedStream struct{ endedStream }
+
+func (*killedStream) Recv() (runtime.ExecStreamMessage, error) {
+	yes := true
+	return runtime.ExecStreamMessage{Type: "error", Data: runtime.TimeoutMessage(&yes), Killed: &yes}, nil
+}
+
+func TestKillOnTimeoutReachesTheCommandAndTheClient(t *testing.T) {
+	conn := dialExec(t, endedStream{})
+	require.NoError(t, conn.WriteJSON(map[string]any{"cmd": []string{"x"}, "kill_on_timeout": true}))
+	var msg map[string]any
+	require.NoError(t, conn.ReadJSON(&msg))
+	require.Equal(t, map[string]any{"type": "error", "data": "command timed out and was ended in the sandbox", "killed": true}, msg)
 }

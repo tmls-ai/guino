@@ -90,6 +90,8 @@ export interface ExecOptions {
   workdir?: string;
   /** Timeout in seconds for this execution. */
   timeout?: number;
+  /** End the command in the sandbox when that time runs out. */
+  kill_on_timeout?: boolean;
 }
 
 /** The current status of a sandbox. */
@@ -265,4 +267,6 @@ export interface ApiErrorResponse {
   stdout?: string;
   stderr?: string;
   truncated?: boolean;
+  /** With `kill_on_timeout`: whether the command that timed out was ended. */
+  killed?: boolean;
 }

@@ -61,3 +61,22 @@ test("list refuses a filter the server would ignore", async () => {
   );
   expect(calls).toEqual(["/api/v1/version"]);
 });
+
+test("exec sends kill_on_timeout only to a server that has it", async () => {
+  const serveWith = (features: string[]) =>
+    serve((url) => {
+      if (url.pathname.endsWith("version")) return Response.json({ features });
+      if (url.pathname.endsWith("exec"))
+        return Response.json({ error: "timed out", killed: true }, { status: 408 });
+      return Response.json(sandbox);
+    });
+  serveWith(["exec_kill_on_timeout"]);
+  const found = await new SandboxManager("http://x", {}).get("a");
+  const error = await found.exec(["x"], { kill_on_timeout: true }).catch((e) => e);
+  expect(error.killed).toBe(true);
+
+  const calls = serveWith([]);
+  const old = await new SandboxManager("http://x", {}).get("a");
+  await expect(old.exec(["x"], { kill_on_timeout: true })).rejects.toThrow("exec_kill_on_timeout");
+  expect(calls).toEqual(["/api/v1/sandboxes/a", "/api/v1/version"]);
+});

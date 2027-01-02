@@ -43,11 +43,15 @@ type wsExecRequest struct {
 	Env     map[string]string `json:"env,omitempty"`
 	WorkDir string            `json:"workdir,omitempty"`
 	Timeout int               `json:"timeout,omitempty"`
+
+	KillOnTimeout bool `json:"kill_on_timeout,omitempty"`
 }
 
 type wsExecMessage struct {
 	Type string `json:"type"` // "stdout", "stderr", "exit", "error"
 	Data string `json:"data"`
+	// Killed answers kill_on_timeout on the "error" message of a timeout.
+	Killed *bool `json:"killed,omitempty"`
 }
 
 // Handle upgrades HTTP to WebSocket and streams exec output.
@@ -84,6 +88,8 @@ func (h *ExecHandler) Handle(w http.ResponseWriter, r *http.Request) {
 		Cmd:     req.Cmd,
 		Env:     req.Env,
 		WorkDir: req.WorkDir,
+
+		KillOnTimeout: req.KillOnTimeout,
 	}
 	if req.Timeout > 0 {
 		opts.Timeout = time.Duration(req.Timeout) * time.Second
@@ -127,7 +133,7 @@ func (h *ExecHandler) Handle(w http.ResponseWriter, r *http.Request) {
 			break
 		}
 
-		data, _ := json.Marshal(wsExecMessage{Type: msg.Type, Data: msg.Data})
+		data, _ := json.Marshal(wsExecMessage{Type: msg.Type, Data: msg.Data, Killed: msg.Killed})
 		if err := conn.WriteMessage(websocket.TextMessage, data); err != nil {
 			break
 		}

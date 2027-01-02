@@ -146,6 +146,8 @@ type execArgs struct {
 	Env       map[string]string `json:"env"`
 	WorkDir   string            `json:"workdir"`
 	Timeout   int               `json:"timeout"` // seconds
+
+	KillOnTimeout bool `json:"kill_on_timeout"`
 }
 
 func toolExec(s *Server) ToolDef {
@@ -180,6 +182,10 @@ Correct: ["python3", "-c", "print(2+2)"]  Wrong: ["python3 -c 'print(2+2)'"]`,
 					"type":        "integer",
 					"description": "Execution timeout in seconds (default and max 300). When it passes, the call fails with the output so far; the process may keep running in the sandbox.",
 				},
+				"kill_on_timeout": map[string]any{
+					"type":        "boolean",
+					"description": "End the command's processes in the sandbox when the timeout passes or the call is cancelled. Default false, so a server started on purpose lives on.",
+				},
 			},
 			"required": []string{"sandbox_id", "cmd"},
 		},
@@ -197,6 +203,8 @@ Correct: ["python3", "-c", "print(2+2)"]  Wrong: ["python3 -c 'print(2+2)'"]`,
 				WorkDir: args.WorkDir,
 				// A command without an end would keep its call slot for good.
 				Timeout: maxExecTimeout,
+
+				KillOnTimeout: args.KillOnTimeout,
 			}
 			if args.Timeout > 0 && args.Timeout < int(maxExecTimeout/time.Second) {
 				opts.Timeout = time.Duration(args.Timeout) * time.Second
@@ -204,7 +212,7 @@ Correct: ["python3", "-c", "print(2+2)"]  Wrong: ["python3 -c 'print(2+2)'"]`,
 
 			result, err := s.engine.Exec(ctx, args.SandboxID, opts)
 			if errors.Is(err, runtime.ErrExecTimeout) && result != nil {
-				return "", fmt.Errorf("%w\nstdout so far:\n%s\nstderr so far:\n%s", runtime.ErrExecTimeout, result.Stdout, result.Stderr)
+				return "", fmt.Errorf("%s\nstdout so far:\n%s\nstderr so far:\n%s", runtime.TimeoutMessage(result.Killed), result.Stdout, result.Stderr)
 			}
 			if err != nil {
 				return "", err
