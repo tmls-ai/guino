@@ -199,3 +199,16 @@ func TestStateAndOCIRuntimeRequireTheEgressProfile(t *testing.T) {
 		}
 	}
 }
+
+// 1800 without a unit is 1.8 microseconds.
+func TestValidate_DefaultTimeoutNeedsAUnit(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "guino.yaml")
+	for value, ok := range map[string]bool{"1800": false, "30m": true} {
+		require.NoError(t, os.WriteFile(path, []byte("sandbox:\n  default_timeout: "+value+"\n"), 0o600))
+		c, err := Load(path)
+		if err == nil {
+			err = c.Validate()
+		}
+		assert.Equal(t, ok, err == nil, "%s: %v", value, err)
+	}
+}

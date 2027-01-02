@@ -408,11 +408,11 @@ export class SandboxManager {
    * @returns A new Sandbox instance created from the snapshot.
    */
   async restoreSnapshot(snapshotId: string): Promise<Sandbox> {
-    const result = await this.http.request<{ id: string; status: string }>(
+    const result = await this.http.request<SandboxInfo>(
       "POST",
       `/api/v1/snapshots/${snapshotId}/restore`,
     );
-    return this.get(result.id);
+    return new Sandbox(result, this.http);
   }
 
   /**

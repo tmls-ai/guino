@@ -244,14 +244,22 @@ func (c *Client) Exec(ctx context.Context, id string, opts ExecOpts) (*ExecResul
 
 // forExec returns the client to run a command with, whose timeout is in seconds.
 func (c *Client) forExec(timeout int) *Client {
-	if c.httpClient.Timeout != defaultTimeout {
-		return c
-	}
 	if timeout <= 0 || timeout > maxExecTimeout {
 		timeout = maxExecTimeout
 	}
+	return c.waiting(max(defaultTimeout, time.Duration(timeout+90)*time.Second))
+}
+
+// fileTimeout is how long the server lets one file take to arrive or leave.
+const fileTimeout = 15 * time.Minute
+
+// waiting returns the client with timeout in place of the default one.
+func (c *Client) waiting(timeout time.Duration) *Client {
+	if c.httpClient.Timeout != defaultTimeout {
+		return c
+	}
 	hc := *c.httpClient
-	hc.Timeout = max(defaultTimeout, time.Duration(timeout+90)*time.Second)
+	hc.Timeout = timeout
 	return &Client{baseURL: c.baseURL, apiKey: c.apiKey, httpClient: &hc}
 }
 
@@ -263,7 +271,7 @@ func (c *Client) ReadFile(ctx context.Context, id string, path string) ([]byte, 
 	}
 	c.setHeaders(req)
 
-	resp, err := c.httpClient.Do(req)
+	resp, err := c.waiting(fileTimeout).httpClient.Do(req)
 	if err != nil {
 		return nil, err
 	}
@@ -284,7 +292,7 @@ func (c *Client) WriteFile(ctx context.Context, id string, path string, content 
 	}
 	c.setHeaders(req)
 
-	resp, err := c.httpClient.Do(req)
+	resp, err := c.waiting(fileTimeout).httpClient.Do(req)
 	if err != nil {
 		return err
 	}

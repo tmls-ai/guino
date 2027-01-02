@@ -283,7 +283,7 @@ Server startup validates:
 - `server.port` must be 1-65535
 - `sandbox.max_sandboxes` must be positive
 - `sandbox.default_memory` may be `0` (unlimited); a positive value must be ≥ 4MB
-- `sandbox.default_timeout` must be valid Go duration
+- `sandbox.default_timeout` must be a Go duration with a unit, at least `1s`
 - `s3.allow_internal_endpoint=true` requires a non-empty, parseable
   `s3.endpoint`. Endpoint DNS resolution and pinned-address validation happen
   when an S3 client is constructed for an operation or hook, not necessarily at

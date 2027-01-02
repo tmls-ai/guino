@@ -275,8 +275,9 @@ func (c *Config) Validate() error {
 	if c.Sandbox.MaxSandboxes <= 0 {
 		return fmt.Errorf("max_sandboxes must be positive")
 	}
-	if c.Sandbox.DefaultTimeout <= 0 {
-		return fmt.Errorf("default_timeout must be positive")
+	// A number without a unit is nanoseconds: 1800 would end every sandbox at once.
+	if c.Sandbox.DefaultTimeout < time.Second {
+		return fmt.Errorf(`default_timeout must be at least 1s, with a unit, such as "30m"`)
 	}
 	if c.Sandbox.DefaultImage == "" {
 		return fmt.Errorf("default_image is required")

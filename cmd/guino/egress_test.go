@@ -5,12 +5,16 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
 
+	"github.com/tmls-ai/guino/internal/config"
+	"github.com/tmls-ai/guino/internal/runtime/docker"
 	"github.com/tmls-ai/guino/internal/runtime/netpolicy"
 )
 
@@ -263,5 +267,38 @@ func TestBridgeIsolationFallsBackWithoutMetaBridge(t *testing.T) {
 	}
 	if rec, err := install("", ""); err != nil || strings.Contains(strings.Join(rec.stdin, ""), `iifname "veth*"`) {
 		t.Fatalf("with nft_meta_bridge the ibrname rule alone must go in: %v", err)
+	}
+}
+
+// Mode none makes no network, so there is no bridge to filter. Any other failure
+// to find the bridge still stops the start.
+func TestEgressProfileWithoutANetwork(t *testing.T) {
+	status := http.StatusNotFound
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(status)
+		_, _ = w.Write([]byte(`{"message":"x"}`))
+	}))
+	defer srv.Close()
+	t.Setenv("DOCKER_HOST", "tcp://"+srv.Listener.Addr().String())
+	rt, err := docker.New()
+	if err != nil {
+		t.Fatal(err)
+	}
+	apply := func(mode string) error {
+		cfg := config.DefaultConfig()
+		cfg.Runtime.EgressProfile = string(netpolicy.EgressDesktop)
+		cfg.Runtime.DefaultNetworkMode = mode
+		return applyEgressProfile(context.Background(), rt, cfg, slog.New(slog.DiscardHandler), (&recorder{}).run)
+	}
+	if err := apply("none"); err != nil {
+		t.Errorf("mode none without a network: %v", err)
+	}
+	if apply("internal") == nil {
+		t.Error("mode internal without its network must not start unfiltered")
+	}
+	status = http.StatusInternalServerError
+	if apply("none") == nil {
+		t.Error("a Docker that could not answer must not start unfiltered")
 	}
 }

@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"os"
+	"slices"
 	"text/tabwriter"
 	"time"
 
@@ -102,17 +103,10 @@ func execCmd() *cobra.Command {
 			c := getClient(cmd)
 			id := args[0]
 
-			// Find the -- separator
 			cmdArgs := args[1:]
-			dashIdx := -1
-			for i, a := range os.Args {
-				if a == "--" {
-					dashIdx = i
-					break
-				}
-			}
-			if dashIdx >= 0 && dashIdx+1 < len(os.Args) {
-				cmdArgs = os.Args[dashIdx+1:]
+			// A first -- that comes later than the sandbox ID is the command's own.
+			if at := cmd.ArgsLenAtDash(); at > 1 {
+				cmdArgs = slices.Insert(slices.Clone(cmdArgs), at-1, "--")
 			}
 
 			if len(cmdArgs) == 0 {

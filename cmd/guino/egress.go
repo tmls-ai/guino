@@ -13,6 +13,8 @@ import (
 	"strconv"
 	"strings"
 
+	cerrdefs "github.com/containerd/errdefs"
+
 	"github.com/tmls-ai/guino/internal/config"
 	"github.com/tmls-ai/guino/internal/runtime/docker"
 	"github.com/tmls-ai/guino/internal/runtime/netpolicy"
@@ -100,6 +102,12 @@ func applyEgressProfile(
 	}
 
 	bridge, err := bridgeInterface(ctx, rt, cfg.Runtime.NetworkID)
+	if cfg.Runtime.DefaultNetworkMode == "none" && cerrdefs.IsNotFound(err) {
+		// Mode none makes no network. One left from another mode may still hold
+		// sandboxes, so the rules are skipped only when there is none.
+		logger.Info("network_mode=none: no managed network to put the egress rules on")
+		return nil
+	}
 	if err != nil {
 		logger.Error(netpolicy.MsgEgressUnavailable, "error", err)
 		return errors.New(netpolicy.MsgEgressUnavailable)
