@@ -1357,6 +1357,30 @@ func (e *Engine) restoreFromStore() {
 	if restored > 0 {
 		e.logger.Info("restored sandboxes from store", "count", restored)
 	}
+	e.reportUnknownContainers(ctx)
+}
+
+// reportUnknownContainers names the sandbox containers that the store does not
+// know: Guino ended between making one and saving it, or it runs with another store.
+// It removes nothing, because another Guino on the same Docker may own them.
+func (e *Engine) reportUnknownContainers(ctx context.Context) {
+	ctx, cancel := context.WithTimeout(ctx, reapTimeout)
+	defer cancel()
+	containers, err := e.runtime.List(ctx)
+	if err != nil {
+		e.logger.Warn("cannot look for containers that were left behind", "error", err)
+		return
+	}
+	var names []string
+	for _, c := range containers {
+		if _, known := e.sandboxes.Load(c.ID); !known {
+			names = append(names, c.Name)
+		}
+	}
+	if len(names) > 0 {
+		e.logger.Warn("found sandbox containers that are not in this store; check store.path and other Guino processes before you remove any",
+			"count", len(names), "containers", names)
+	}
 }
 
 func (e *Engine) saveSandbox(sandbox *Sandbox) error {

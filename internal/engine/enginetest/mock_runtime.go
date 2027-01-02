@@ -20,6 +20,8 @@ type MockRuntime struct {
 	Stopped map[string]bool
 	Removed map[string]bool
 	ExecFn  func(ctx context.Context, id string, opts runtime.ExecOpts) (*runtime.ExecResult, error)
+	// Listed is the answer of List.
+	Listed []runtime.SandboxInfo
 	// IP is reported by Info for every sandbox.
 	IP           string
 	ExecStreamFn func(ctx context.Context, id string, opts runtime.ExecOpts) (runtime.ExecStream, error)
@@ -171,7 +173,7 @@ func (m *MockRuntime) Info(_ context.Context, id string) (*runtime.SandboxInfo, 
 }
 
 func (m *MockRuntime) List(_ context.Context) ([]runtime.SandboxInfo, error) {
-	return nil, nil
+	return m.Listed, nil
 }
 
 func (m *MockRuntime) Exec(ctx context.Context, id string, opts runtime.ExecOpts) (*runtime.ExecResult, error) {
