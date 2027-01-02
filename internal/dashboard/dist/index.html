@@ -33,7 +33,15 @@
     .btn.danger:hover { background: #dc2626; }
     .actions { display: flex; gap: 6px; }
     .empty { text-align: center; padding: 48px; color: #64748b; }
-    .refresh-bar { display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; }
+    .refresh-bar { display: flex; flex-wrap: wrap; gap: 8px; justify-content: space-between; align-items: center; margin-bottom: 12px; }
+    .table-wrap { overflow-x: auto; }
+    .notice { background: #1e293b; border: 1px solid #f87171; border-radius: 8px; padding: 12px 16px; margin-bottom: 16px; font-size: 14px; overflow-wrap: anywhere; }
+    .notice:empty { display: none; }
+    .key-form label { display: block; font-size: 14px; margin-bottom: 8px; }
+    .key-form .row { display: flex; flex-wrap: wrap; gap: 8px; }
+    .key-form input { flex: 1; min-width: 0; max-width: 360px; background: #0f172a; color: #e2e8f0; border: 1px solid #64748b; border-radius: 6px; padding: 6px 12px; font-size: 16px; }
+    .key-form .notice { margin: 12px 0 0; }
+    [hidden] { display: none; }
     #loading { display: none; color: #64748b; font-size: 13px; }
   </style>
 </head>
@@ -43,116 +51,239 @@
     <span class="version" id="version">v-</span>
   </div>
   <div class="container">
+    <form class="stat-card key-form" id="key-form" hidden>
+      <label for="key">API key</label>
+      <div class="row">
+        <input type="password" id="key" autocomplete="off" spellcheck="false" required aria-describedby="key-hint">
+        <button class="btn" type="submit">Connect</button>
+      </div>
+      <p class="label" id="key-hint" style="margin-top:8px">This server needs an API key. It is kept in this browser tab only.</p>
+      <div class="notice" id="key-error" role="alert"></div>
+    </form>
+
+    <div id="dashboard">
+    <div class="notice" id="stale" role="alert"></div>
+    <div class="notice" id="action-error" role="alert"></div>
     <div class="stats-grid">
       <div class="stat-card">
         <div class="label">Total Sandboxes</div>
-        <div class="value blue" id="total">0</div>
+        <div class="value blue" id="total">-</div>
       </div>
       <div class="stat-card">
         <div class="label">Running</div>
-        <div class="value green" id="running">0</div>
+        <div class="value green" id="running">-</div>
       </div>
       <div class="stat-card">
         <div class="label">Stopped</div>
-        <div class="value red" id="stopped">0</div>
+        <div class="value red" id="stopped">-</div>
       </div>
     </div>
 
     <div class="section">
       <div class="refresh-bar">
-        <h2>Sandboxes</h2>
+        <h2 id="list-title" tabindex="-1">Sandboxes</h2>
         <div>
           <span id="loading">Refreshing...</span>
           <button class="btn" onclick="createSandbox()">Create Sandbox</button>
           <button class="btn" onclick="refresh()" style="background:#475569">Refresh</button>
         </div>
       </div>
+      <div class="table-wrap">
       <table>
         <thead>
           <tr><th>ID</th><th>Image</th><th>Status</th><th>Created</th><th>Actions</th></tr>
         </thead>
         <tbody id="sandbox-list">
-          <tr><td colspan="5" class="empty">No sandboxes yet</td></tr>
+          <tr><td colspan="5" class="empty">Loading sandboxes...</td></tr>
         </tbody>
       </table>
+      </div>
+    </div>
     </div>
   </div>
 
   <script>
     const API = '/api/v1';
+    // The key lives in this tab only: never in a URL, localStorage or the console.
+    const KEY = 'guino-api-key';
+    const $ = id => document.getElementById(id);
 
-    async function fetchJSON(url, opts = {}) {
-      const res = await fetch(API + url, { headers: { 'Content-Type': 'application/json' }, ...opts });
-      if (!res.ok) throw new Error(await res.text());
-      if (res.status === 204) return null;
-      return res.json();
+    let lastAnswer = null;
+    let shown = null;
+    let busy = false;
+    let again = false;
+
+    // Only set a notice when its text changes, so that it is announced once.
+    function notice(id, text) {
+      if ($(id).textContent !== text) $(id).textContent = text;
+    }
+
+    async function request(url, opts = {}) {
+      const headers = new Headers({ 'Content-Type': 'application/json' });
+      const key = sessionStorage.getItem(KEY);
+      if (key) headers.set('X-API-Key', key);
+      let res, body;
+      try {
+        res = await fetch(API + url, { ...opts, headers });
+        body = await res.text();
+      } catch {
+        throw new Error('the server did not answer');
+      }
+      if (res.status === 401) {
+        askForKey(key);
+        throw Object.assign(new Error('the server needs a valid API key'), { status: 401 });
+      }
+      let data = null;
+      try { data = body ? JSON.parse(body) : null; } catch {}
+      if (!res.ok) {
+        throw Object.assign(new Error(data?.error || `HTTP ${res.status}`), { status: res.status });
+      }
+      return data;
+    }
+
+    function askForKey(rejected) {
+      sessionStorage.removeItem(KEY);
+      // Nothing of the old list stays on screen without a valid key.
+      lastAnswer = shown = null;
+      $('sandbox-list').replaceChildren();
+      for (const id of ['total', 'running', 'stopped']) $(id).textContent = '-';
+      notice('stale', '');
+      notice('action-error', '');
+      $('dashboard').hidden = true;
+      $('key-form').hidden = false;
+      if (rejected) notice('key-error', 'The server rejected that API key.');
+      $('key').focus();
+      $('key').select();
+    }
+
+    function element(tag, text, className) {
+      const el = document.createElement(tag);
+      el.textContent = text;
+      if (className) el.className = className;
+      return el;
+    }
+
+    function button(text, onClick, className = 'btn') {
+      const el = element('button', text, className);
+      el.addEventListener('click', onClick);
+      return el;
+    }
+
+    function emptyRow(text) {
+      const cell = element('td', text, 'empty');
+      cell.colSpan = 5;
+      const row = document.createElement('tr');
+      row.append(cell);
+      return row;
+    }
+
+    // Names and states come from others: they only ever go into textContent.
+    function sandboxRow(s) {
+      const id = document.createElement('td');
+      id.append(element('code', s.id));
+      const status = document.createElement('td');
+      status.append(element('span', s.status, 'status ' + s.status));
+      const actions = element('td', '', 'actions');
+      if (s.status === 'running') actions.append(button('Stop', () => stopSandbox(s.id)));
+      actions.append(button('Destroy', () => destroySandbox(s.id), 'btn danger'));
+      const row = document.createElement('tr');
+      row.append(id, element('td', s.image || '-'), status,
+        element('td', new Date(s.created_at).toLocaleString()), actions);
+      return row;
+    }
+
+    function render(sandboxes) {
+      $('total').textContent = sandboxes.length;
+      $('running').textContent = sandboxes.filter(s => s.status === 'running').length;
+      $('stopped').textContent = sandboxes.filter(s => s.status === 'stopped').length;
+      // An unchanged list is left alone, so the focused button keeps its focus.
+      const next = JSON.stringify(sandboxes);
+      if (next === shown) return;
+      shown = next;
+      $('sandbox-list').replaceChildren(
+        ...(sandboxes.length ? sandboxes.map(sandboxRow) : [emptyRow('No sandboxes yet')]));
     }
 
     async function refresh() {
-      document.getElementById('loading').style.display = 'inline';
+      if (!$('key-form').hidden) return;
+      if (busy) { again = true; return; }
+      busy = true;
+      $('loading').style.display = 'inline';
       try {
+        const signal = AbortSignal.timeout(15000);
         const [sandboxes, version] = await Promise.all([
-          fetchJSON('/sandboxes'),
-          fetchJSON('/version'),
+          request('/sandboxes', { signal }),
+          request('/version', { signal }),
         ]);
-
-        document.getElementById('version').textContent = 'v' + version.version;
-
-        const running = sandboxes.filter(s => s.status === 'running').length;
-        const stopped = sandboxes.filter(s => s.status === 'stopped').length;
-
-        document.getElementById('total').textContent = sandboxes.length;
-        document.getElementById('running').textContent = running;
-        document.getElementById('stopped').textContent = stopped;
-
-        const tbody = document.getElementById('sandbox-list');
-        if (sandboxes.length === 0) {
-          tbody.innerHTML = '<tr><td colspan="5" class="empty">No sandboxes yet</td></tr>';
-        } else {
-          tbody.innerHTML = sandboxes.map(s => `
-            <tr>
-              <td><code>${s.id}</code></td>
-              <td>${s.image || '-'}</td>
-              <td><span class="status ${s.status}">${s.status}</span></td>
-              <td>${new Date(s.created_at).toLocaleString()}</td>
-              <td class="actions">
-                ${s.status === 'running' ? `<button class="btn" onclick="stopSandbox('${s.id}')">Stop</button>` : ''}
-                <button class="btn danger" onclick="destroySandbox('${s.id}')">Destroy</button>
-              </td>
-            </tr>
-          `).join('');
-        }
+        $('version').textContent = 'v' + version.version;
+        render(sandboxes);
+        lastAnswer = new Date();
+        notice('stale', '');
       } catch (e) {
-        console.error('Refresh failed:', e);
+        if (e.status !== 401) {
+          const what = e.status ? `Could not refresh: ${e.message}.` : 'The server did not answer.';
+          notice('stale', lastAnswer
+            ? `${what} This list is old: last answer at ${lastAnswer.toLocaleTimeString()}.`
+            : `${what} No data yet.`);
+          if (!lastAnswer) $('sandbox-list').replaceChildren(emptyRow('No data'));
+        }
       }
-      document.getElementById('loading').style.display = 'none';
+      $('loading').style.display = 'none';
+      busy = false;
+      if (again) { again = false; refresh(); }
     }
 
-    async function createSandbox() {
+    async function act(what, url, opts) {
+      notice('action-error', '');
+      try {
+        await request(url, opts);
+      } catch (e) {
+        if (e.status !== 401) notice('action-error', `Could not ${what}: ${e.message}`);
+      }
+      refresh();
+    }
+
+    function createSandbox() {
       const image = prompt('Image (leave empty for default):', '');
-      try {
-        await fetchJSON('/sandboxes', {
-          method: 'POST',
-          body: JSON.stringify({ image: image || undefined }),
-        });
-        refresh();
-      } catch (e) { alert('Failed: ' + e.message); }
+      act('create a sandbox', '/sandboxes', {
+        method: 'POST',
+        body: JSON.stringify({ image: image || undefined }),
+      });
     }
 
-    async function stopSandbox(id) {
-      try {
-        await fetchJSON(`/sandboxes/${id}/stop`, { method: 'POST' });
-        refresh();
-      } catch (e) { alert('Failed: ' + e.message); }
+    function stopSandbox(id) {
+      act('stop sandbox ' + id, `/sandboxes/${encodeURIComponent(id)}/stop`, { method: 'POST' });
     }
 
-    async function destroySandbox(id) {
+    function destroySandbox(id) {
       if (!confirm('Destroy sandbox ' + id + '?')) return;
-      try {
-        await fetch(API + `/sandboxes/${id}`, { method: 'DELETE' });
-        refresh();
-      } catch (e) { alert('Failed: ' + e.message); }
+      act('destroy sandbox ' + id, `/sandboxes/${encodeURIComponent(id)}`, { method: 'DELETE' });
     }
+
+    $('key-form').addEventListener('submit', async event => {
+      event.preventDefault();
+      const key = $('key').value.trim();
+      notice('key-error', '');
+      try {
+        new Headers({ 'X-API-Key': key });
+      } catch {
+        notice('key-error', 'The server rejected that API key.');
+        return;
+      }
+      sessionStorage.setItem(KEY, key);
+      try {
+        await request('/sandboxes', { signal: AbortSignal.timeout(15000) });
+      } catch (e) {
+        if (e.status !== 401) notice('key-error', `Could not connect: ${e.message}.`);
+        return;
+      }
+      $('key').value = '';
+      $('key-form').hidden = true;
+      $('dashboard').hidden = false;
+      $('sandbox-list').replaceChildren(emptyRow('Loading sandboxes...'));
+      $('list-title').focus();
+      refresh();
+    });
 
     refresh();
     setInterval(refresh, 10000);
