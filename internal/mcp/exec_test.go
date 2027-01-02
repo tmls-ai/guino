@@ -1,13 +1,11 @@
 package mcp
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
 	"log/slog"
 	"path/filepath"
-	"strings"
 	"testing"
 	"time"
 
@@ -45,12 +43,10 @@ func TestExec_Timeout(t *testing.T) {
 		`,"timeout":2`:    2 * time.Second,
 		`,"timeout":9999`: 5 * time.Minute,
 	} {
-		var out bytes.Buffer
-		s := NewServer(eng, slog.Default())
-		s.in = strings.NewReader(fmt.Sprintf(
-			`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"exec","arguments":{"sandbox_id":%q,"cmd":["x"]%s}}}`+"\n", sb.ID, args))
-		s.out = &out
-		require.NoError(t, s.Run(context.Background()))
+		c := startSession(t, eng)
+		c.call(1, "exec", fmt.Sprintf(`{"sandbox_id":%q,"cmd":["x"]%s}`, sb.ID, args))
+		out := c.line()
+		c.end()
 		assert.Equal(t, want, got, args)
 
 		var resp struct {
@@ -59,7 +55,7 @@ func TestExec_Timeout(t *testing.T) {
 				Content []struct{ Text string }
 			}
 		}
-		require.NoError(t, json.Unmarshal(out.Bytes(), &resp), out.String())
+		require.NoError(t, json.Unmarshal([]byte(out), &resp), out)
 		assert.True(t, resp.Result.IsError)
 		require.Len(t, resp.Result.Content, 1)
 		for _, part := range []string{runtime.ErrExecTimeout.Error(), "half", "way"} {

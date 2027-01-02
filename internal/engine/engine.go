@@ -1109,6 +1109,17 @@ func (e *Engine) Stats(ctx context.Context, id string) (*runtime.SandboxStats, e
 // way, running or stopped. The others are destroyed: nothing would bring them
 // back.
 func (e *Engine) Shutdown(_ context.Context) {
+	e.shutdown(func(string) bool { return true })
+}
+
+// ShutdownOwned is Shutdown for a process that shares its store with earlier
+// runs: of the sandboxes Shutdown would destroy, it destroys only those owned
+// reports, and leaves the rest as they are.
+func (e *Engine) ShutdownOwned(owned func(id string) bool) {
+	e.shutdown(owned)
+}
+
+func (e *Engine) shutdown(owned func(id string) bool) {
 	e.shutdownOnce.Do(func() {
 		e.pressureMonitor.Stop() // Wait for monitor goroutine to finish before closing stopCh
 		close(e.stopCh)
@@ -1124,7 +1135,7 @@ func (e *Engine) Shutdown(_ context.Context) {
 
 		var wg sync.WaitGroup
 		for _, sb := range e.ListSandboxes() {
-			if sb.Config.State != nil || sb.kept() {
+			if sb.Config.State != nil || sb.kept() || !owned(sb.ID) {
 				e.saveQuietly(sb)
 				continue
 			}
