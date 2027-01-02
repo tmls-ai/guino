@@ -60,7 +60,9 @@ func (f *fakeS3) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Query().Has("list-type") {
 			_, _ = io.WriteString(w, "<ListBucketResult>")
 			for k := range f.objects {
-				_, _ = fmt.Fprintf(w, "<Contents><Key>%s</Key></Contents>", strings.TrimPrefix(k, "machines/"))
+				if name := strings.TrimPrefix(k, "machines/"); strings.HasPrefix(name, r.URL.Query().Get("prefix")) {
+					_, _ = fmt.Fprintf(w, "<Contents><Key>%s</Key></Contents>", name)
+				}
 			}
 			_, _ = io.WriteString(w, "</ListBucketResult>")
 			return
@@ -643,4 +645,73 @@ func TestS3HookInit(t *testing.T) {
 			&runtime.S3SyncConfig{Bucket: "machines", Prefix: "p/", SyncPath: syncPath}))
 		assert.Equal(t, 1, written, "sync path %q", syncPath)
 	}
+}
+
+// An object under proj-old/ is not part of the prefix proj.
+func TestS3HookInitTakesThePrefixAsAFolder(t *testing.T) {
+	env := newStateEnv(t, 5)
+	env.s3.objects["machines/proj/a"] = []byte("a")
+	env.s3.objects["machines/proj-old/b"] = []byte("b")
+	sb, err := env.eng.CreateSandbox(context.Background(), runtime.SandboxConfig{})
+	require.NoError(t, err)
+	for _, prefix := range []string{"proj", "proj/"} {
+		written := 0
+		env.mock.FileFn = func(string) error { written++; return nil }
+		require.NoError(t, env.eng.s3HookInit(context.Background(), sb.ID,
+			&runtime.S3SyncConfig{Bucket: "machines", Prefix: prefix}))
+		assert.Equal(t, 1, written, "prefix %q", prefix)
+	}
+}
+
+// Docker copies nothing out of a tmpfs, so the archive would be empty and the
+// container gone.
+func TestStatePathOnATmpfsIsRefused(t *testing.T) {
+	env := newStateEnv(t, 5)
+	env.eng.config.DefaultTmpfs = config.DefaultConfig().Sandbox.DefaultTmpfs
+	env.eng.config.AllowVolumes = true
+	env.eng.config.MaxVolumesPerSandbox = 5
+	for _, p := range []string{"/home/sandbox", "/tmp/work", "/var/tmp"} {
+		cfg := stateCfg("p1/a")
+		cfg.State.Paths = []string{"/root", p}
+		_, err := env.eng.CreateSandbox(context.Background(), cfg)
+		require.ErrorIs(t, err, ErrInvalidState, p)
+		assert.ErrorContains(t, err, p)
+	}
+	assert.Equal(t, 0, env.eng.HostStats().Count, "a refused create holds no slot")
+
+	cfg := stateCfg("p1/a")
+	cfg.State.Paths = []string{"/root", "/home/sandboxes", "/home/sandbox/data/x"}
+	cfg.Storage = &runtime.StorageConfig{Volumes: []runtime.VolumeMount{{Name: "data", MountPath: "/home/sandbox/data"}}}
+	_, err := env.eng.CreateSandbox(context.Background(), cfg)
+	require.NoError(t, err, "a volume inside a tmpfs is copied")
+}
+
+func TestTwoCreatesAtOnceDoNotShareAVolume(t *testing.T) {
+	env := newStateEnv(t, 5)
+	env.eng.config.AllowVolumes = true
+	env.eng.config.MaxVolumesPerSandbox = 5
+	cfg := runtime.SandboxConfig{Storage: &runtime.StorageConfig{
+		Volumes: []runtime.VolumeMount{{Name: "data", MountPath: "/data"}},
+	}}
+	var second error
+	env.mock.StartFn = func(string) error {
+		env.mock.StartFn = nil
+		_, second = env.eng.CreateSandbox(context.Background(), cfg)
+		return errors.New("no start")
+	}
+	_, err := env.eng.CreateSandbox(context.Background(), cfg)
+	require.Error(t, err)
+	require.ErrorIs(t, second, ErrInvalidStorage, "the first create still holds the volume")
+
+	_, err = env.eng.CreateSandbox(context.Background(), cfg)
+	require.NoError(t, err, "a failed create gives the volume back")
+}
+
+// The idle time starts when the caller has the sandbox, not while it is made.
+func TestASlowCreateDoesNotUseUpTheIdleTime(t *testing.T) {
+	env := newStateEnv(t, 5)
+	env.mock.StartFn = func(string) error { time.Sleep(60 * time.Millisecond); return nil }
+	sb, err := env.eng.CreateSandbox(context.Background(), runtime.SandboxConfig{Timeout: 50 * time.Millisecond})
+	require.NoError(t, err)
+	assert.Greater(t, time.Until(sb.Expiry()), 10*time.Millisecond)
 }

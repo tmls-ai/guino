@@ -63,13 +63,26 @@ func (e *Engine) admit(start bool, sc *runtime.StorageConfig) error {
 	}
 	e.count++
 	e.creating++
+	if sc != nil && !e.config.AllowSharedVolumes {
+		if e.creatingVolumes == nil {
+			e.creatingVolumes = make(map[string]struct{})
+		}
+		for _, vol := range sc.Volumes {
+			e.creatingVolumes[vol.Name] = struct{}{}
+		}
+	}
 	return nil
 }
 
-func (e *Engine) doneCreating() {
+func (e *Engine) doneCreating(sc *runtime.StorageConfig) {
 	e.mu.Lock()
+	defer e.mu.Unlock()
 	e.creating--
-	e.mu.Unlock()
+	if sc != nil && !e.config.AllowSharedVolumes {
+		for _, vol := range sc.Volumes {
+			delete(e.creatingVolumes, vol.Name)
+		}
+	}
 }
 
 // discardContainer removes a container that never became a running sandbox.
@@ -130,6 +143,40 @@ func (e *Engine) validateState(cfg *runtime.SandboxConfig) error {
 	target := *st
 	target.Bucket = sc.Bucket
 	cfg.State = &target
+	return nil
+}
+
+// checkStateMounts refuses a state path that lies on a tmpfs. Docker copies
+// nothing out of one, so the archive would hold no file and still count as
+// saved. A volume or a bind mounted deeper than the tmpfs is fine.
+func checkStateMounts(cfg *runtime.SandboxConfig) error {
+	if cfg.State == nil {
+		return nil
+	}
+	for _, p := range cfg.State.Paths {
+		// mount is the deepest one p lies on.
+		mount, onTmpfs := "", false
+		look := func(at string, tmpfs bool) {
+			at = path.Clean(at)
+			if len(at) >= len(mount) && (p == at || strings.HasPrefix(p, strings.TrimSuffix(at, "/")+"/")) {
+				mount, onTmpfs = at, tmpfs
+			}
+		}
+		for at := range cfg.TmpfsMap {
+			look(at, true)
+		}
+		if cfg.Storage != nil {
+			for _, vol := range cfg.Storage.Volumes {
+				look(vol.MountPath, false)
+			}
+		}
+		for _, bind := range cfg.HostBinds {
+			look(bind.MountPath, false)
+		}
+		if onTmpfs {
+			return fmt.Errorf("%w: path %q is on the tmpfs %s, whose files cannot be saved", ErrInvalidState, p, mount)
+		}
+	}
 	return nil
 }
 
