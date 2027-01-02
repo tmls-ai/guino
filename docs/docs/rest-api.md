@@ -279,7 +279,7 @@ DELETE /api/v1/sandboxes/{id}/ports/{port} → 501 Not Implemented
 
 Port mappings are **fixed at sandbox creation** (the `ports` field of the create
 request) and published **Docker-natively to `127.0.0.1` only, in `network_mode=bridge`
-only** — inert in `internal` (the default), rejected in `none`. There is no userspace
+only**: inert in `internal`, rejected in `none` (the default). There is no userspace
 forwarder and no runtime add/remove: `POST`/`DELETE /ports` permanently return `501`.
 `GET /ports` returns the list configured at creation (empty unless ports were set).
 To reach any port without publishing it, use the proxy.

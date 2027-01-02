@@ -25,7 +25,7 @@ The runtime applies the following controls:
 - **PID limits**: Default 256 processes per container
 - **CPU/memory**: Hard limits default to `0` (unlimited); configure explicit limits. Pressure monitoring is not an OOM guarantee
 - **No new privileges**: `no-new-privileges` security option
-- **Network posture**: `network_mode` ∈ `internal` (default) / `bridge` / `none`. **`none` disables external networking (container loopback remains)**; `internal` still reaches the bridge gateway, embedded DNS and host `0.0.0.0` services (see Known Limitations)
+- **Network posture**: `network_mode` ∈ `none` (default) / `internal` / `bridge`. **`none` disables external networking (container loopback remains)**; `internal` still reaches the bridge gateway, embedded DNS and host `0.0.0.0` services (see Known Limitations)
 - **Port binding**: published only in `bridge` mode, bound to `127.0.0.1`; fixed at creation (no runtime add/remove, `501`)
 - **Sandbox proxy**: `/api/v1/sandboxes/{id}/proxy/{port}/...` forwards HTTP and WebSocket traffic to the sandbox's own IP only (the caller chooses the port, never the host), behind the same API key as every other route; `X-API-Key` and `Authorization` are stripped before forwarding, environment proxy settings are ignored, and browser WebSocket upgrades must come from `server.allowed_origins`. Proxied responses are sandbox-controlled content served on the API origin, so front them with a separate origin before showing them in a browser
 - **Egress profile** (opt-in): `runtime.egress_profile: desktop` installs iptables rules on the managed bridge that drop private, CGNAT, link-local (including `169.254.169.254`), loopback, multicast and reserved IPv4 ranges and every new connection from the bridge to the host itself (Guino's port, SSH, the Docker daemon), turns IPv6 off on the bridge, and drops every frame the bridge switches between two sandboxes unless it is IPv4 or ARP (an nftables `bridge` table matching the bridge by name, so sandboxes cannot reach each other over IPv6; on kernels without `nft_meta_bridge`, such as Amazon Linux 2023, it matches frames between any two `veth` ports on any bridge of the host instead, with a warning); startup refuses if any of it cannot be installed, except that a host without the `nft` binary starts with a loud error that sandbox-to-sandbox IPv6 is not isolated. A host shared by more than one tenant must have `nft`. See §(8)
@@ -147,7 +147,7 @@ NAT/egress to the *internet*, not reachability of the *host*. **Only
 ### (7) Rejected: connectivity-on-by-default
 
 We deliberately did **not** make `bridge` (full egress) the default. The default is
-`internal`. This trades out-of-the-box internet for a smaller default attack surface;
+`none`, and the server listens on `127.0.0.1`. This trades out-of-the-box internet for a smaller default attack surface;
 operators who need sandbox egress must set the global mode to `bridge` and
 explicitly enable `runtime.allow_unsafe_bridge`. A per-sandbox override accepts
 only inheritance or `none`; it cannot enable egress. This decision

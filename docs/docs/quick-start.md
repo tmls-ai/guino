@@ -5,8 +5,6 @@ This walkthrough uses a trusted local machine, a Docker image with `/bin/sh`, an
 ## 1. Start the API server
 
 ```bash
-GUINO_SERVER__HOST=127.0.0.1 \
-GUINO_RUNTIME__DEFAULT_NETWORK_MODE=none \
 GUINO_SANDBOX__DEFAULT_CPU=1000000000 \
 GUINO_SANDBOX__DEFAULT_MEMORY=536870912 \
 ./bin/guino serve
@@ -14,7 +12,7 @@ GUINO_SANDBOX__DEFAULT_MEMORY=536870912 \
 
 The API and dashboard run at `http://127.0.0.1:8080`. The sandbox has only its own loopback network interface. Authentication is disabled by default, so use this example only on a trusted local machine. Existing configuration files and environment overrides still apply.
 
-The unconfigured server uses `0.0.0.0`, authentication off and `internal` networking; the bind guard intentionally refuses that combination. The explicit loopback/`none` settings above avoid bypassing that guard.
+An unconfigured server listens on `127.0.0.1` only (`server.host`) and gives sandboxes no network (`runtime.default_network_mode=none`); it says so in one line at start. Change these settings to reach it from other machines or to use ports and the port proxy; see [Configuration](configuration.md).
 
 ## 2. Create and use a sandbox
 

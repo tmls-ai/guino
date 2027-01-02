@@ -739,7 +739,7 @@ DELETE /api/v1/sandboxes/{id}/ports/{port} → 501 Not Implemented
 
 Port mappings are **fixed at sandbox creation** via the `ports` field in the create
 request. They are published **Docker-natively to `127.0.0.1` only, and only in
-`network_mode=bridge`** — inert in `internal` (the default), rejected in `none`. There
+`network_mode=bridge`**: inert in `internal`, rejected in `none` (the default). There
 is no runtime add/remove, so both mutation endpoints permanently return `501`.
 To reach a port that was not published, use the sandbox proxy below.
 

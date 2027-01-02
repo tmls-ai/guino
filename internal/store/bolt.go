@@ -2,9 +2,12 @@ package store
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
+	"time"
 
 	bolt "go.etcd.io/bbolt"
+	bolterrors "go.etcd.io/bbolt/errors"
 )
 
 var (
@@ -19,7 +22,13 @@ type BoltStore struct {
 
 // NewBoltStore opens or creates a BoltDB database at the given path.
 func NewBoltStore(path string) (*BoltStore, error) {
-	db, err := bolt.Open(path, 0600, nil)
+	// The file lock is held for as long as the other process runs, so waiting
+	// for it without a limit would hang this one with no message.
+	db, err := bolt.Open(path, 0600, &bolt.Options{Timeout: time.Second})
+	if errors.Is(err, bolterrors.ErrTimeout) {
+		return nil, fmt.Errorf("bolt db %s is locked, most likely by another guino process "+
+			"(for example `guino mcp` or `guino serve`) that has it open: %w", path, err)
+	}
 	if err != nil {
 		return nil, fmt.Errorf("opening bolt db at %s: %w", path, err)
 	}

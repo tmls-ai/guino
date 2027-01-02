@@ -47,9 +47,8 @@ cd guino
 go build -o bin/guino ./cmd/guino
 docker pull ubuntu:24.04
 
-# Bind locally; give sandboxes 1 CPU, 512 MiB and no external networking.
-GUINO_SERVER__HOST=127.0.0.1 \
-GUINO_RUNTIME__DEFAULT_NETWORK_MODE=none \
+# Give sandboxes 1 CPU and 512 MiB. By default the server listens on
+# 127.0.0.1 only and sandboxes have no network.
 GUINO_SANDBOX__DEFAULT_CPU=1000000000 \
 GUINO_SANDBOX__DEFAULT_MEMORY=536870912 \
 ./bin/guino serve
@@ -136,7 +135,7 @@ Guino is designed for local development and self-hosted environments with a trus
 
 By default, sandboxes have a read-only root filesystem, writable tmpfs/explicit mounts, `no-new-privileges` and a PID limit of 256. The runtime drops all Linux capabilities, then adds back `NET_BIND_SERVICE`, `CHOWN`, `SETUID`, `SETGID`, `DAC_OVERRIDE` and `FOWNER`. CPU and memory are **unlimited unless configured**; the quickstart sets both explicitly.
 
-The default `internal` network can still reach the bridge gateway, embedded DNS and host services. The quickstart uses `none`, which disables external networking while retaining container loopback. Bridge mode requires an explicit opt-in and permits unfiltered egress. Networking settings do not eliminate shared-kernel or shared-volume risks.
+The default network mode `none` disables external networking while retaining container loopback. The `internal` mode can still reach the bridge gateway, embedded DNS and host services. Bridge mode requires an explicit opt-in and permits unfiltered egress. Networking settings do not eliminate shared-kernel or shared-volume risks.
 
 Read the [security model](SECURITY.md) and [self-hosting guide](docs/docs/self-hosting.md) before exposing the API or running untrusted workloads. Report vulnerabilities using the process in [SECURITY.md](SECURITY.md).
 

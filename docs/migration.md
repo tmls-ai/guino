@@ -26,6 +26,27 @@ resources. Do not run the previous runtime, `serve` or multiple MCP processes
 against those resources concurrently. A second database alone does not isolate
 Docker ownership.
 
+## Closed defaults
+
+A server with no settings now listens on `127.0.0.1` only (was `0.0.0.0`) and
+gives sandboxes no network (`none`, was `internal`). `guino serve` says so at
+start when a setting is absent. Explicit values behave as before.
+
+Setups that use ports, the port proxy, sandbox networking or calls from other
+machines (including Guino inside a container) need these two settings:
+
+```yaml
+server:
+  host: "0.0.0.0"                  # other machines; enable auth
+runtime:
+  default_network_mode: "internal" # or "bridge" for published ports and egress
+```
+
+`bridge` also needs `runtime.allow_unsafe_bridge: true`. Existing sandboxes keep
+the network mode they were created with. Without a network setting, a create
+request with `ports` is now refused, and a snapshot of an `internal` or `bridge`
+sandbox is restored without network.
+
 ## Snapshots taken by an earlier build
 
 Snapshots now store the settings of their sandbox, and a restore applies them.

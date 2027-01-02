@@ -152,7 +152,7 @@ JSON-RPC 2.0 over stdio. Creates its own Engine + Docker Runtime instance (does 
 | PID limit | Default 256 (prevents fork bombs) |
 | Memory limit | Default 0 (unlimited); configure explicit limits; pressure throttling is additional |
 | CPU limit | Default 0 (unlimited); nonzero quota uses NanoCPUs |
-| Network | Managed `den-net`: `internal` (default, no egress) / `bridge` (egress + published ports) / `none` (loopback only). **`none` disables external networking (container loopback remains); all modes share the kernel** |
+| Network | Managed `den-net`: `none` (default, loopback only) / `internal` (no egress) / `bridge` (egress + published ports). **`none` disables external networking (container loopback remains); all modes share the kernel** |
 | Port binding | Docker-native, `127.0.0.1` only, fixed at creation, **published only in `bridge`** (`POST`/`DELETE /ports` → `501`) |
 | Path validation | Null byte rejection, traversal protection |
 

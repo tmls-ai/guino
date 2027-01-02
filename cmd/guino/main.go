@@ -103,6 +103,10 @@ func serveCmd() *cobra.Command {
 			logger = slog.New(handler)
 			slog.SetDefault(logger)
 
+			if notice := cfg.DefaultsNotice(); notice != "" {
+				logger.Warn(notice)
+			}
+
 			// Disclose the resolved S3 configuration at startup. String()
 			// masks both the access key and the secret key, so this is safe
 			// to emit at Info. The internal-endpoint exemption is a

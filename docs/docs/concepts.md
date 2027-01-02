@@ -16,7 +16,7 @@ File operations address absolute paths inside the sandbox. Root filesystems are 
 
 ## Networking
 
-The global modes are `internal` (default), `bridge` and `none`. A sandbox can inherit the mode or request `none`. `internal` prevents normal NAT egress but still permits access to the Docker gateway, embedded DNS and host services. `bridge` enables unfiltered egress and optional ports on the Docker daemon's loopback. Ports are fixed at creation and work only in bridge mode. `none` disables external networking (container loopback remains); containers still share a kernel.
+The global modes are `none` (default), `internal` and `bridge`. A sandbox can inherit the mode or request `none`. `internal` prevents normal NAT egress but still permits access to the Docker gateway, embedded DNS and host services. `bridge` enables unfiltered egress and optional ports on the Docker daemon's loopback. Ports are fixed at creation and work only in bridge mode. `none` disables external networking (container loopback remains); containers still share a kernel.
 
 See [Configuration](configuration.md) for the bind guard and platform restrictions.
 
