@@ -365,6 +365,10 @@ func (e *Engine) ArchiveSandbox(ctx context.Context, id string, force bool) erro
 		return e.finishArchive(ctx, sb)
 	}
 	err = fmt.Errorf("archiving state: %w", err)
+	if errors.Is(err, runtime.ErrContainerNotFound) {
+		e.forgetVanished(sb)
+		return err
+	}
 	if errors.Is(err, errStateTooLarge) {
 		// Retrying cannot help: it stays archiving (frozen) until DELETE or a
 		// forced archive settles it.
@@ -403,6 +407,11 @@ func (e *Engine) resumeArchive(sb *Sandbox) error {
 	defer cancel()
 	if !sb.uploaded() {
 		if _, err := e.pauseAndUpload(ctx, sb); err != nil {
+			err = fmt.Errorf("archiving state: %w", err)
+			if errors.Is(err, runtime.ErrContainerNotFound) {
+				e.forgetVanished(sb)
+				return err
+			}
 			if errors.Is(err, errStateTooLarge) {
 				e.logger.Error("sandbox state is over sandbox.state.max_bytes, not retrying", "id", sb.ID, "error", err)
 				sb.markStuck()
@@ -411,7 +420,7 @@ func (e *Engine) resumeArchive(sb *Sandbox) error {
 				sb.release()
 			}
 			e.saveQuietly(sb)
-			return fmt.Errorf("archiving state: %w", err)
+			return err
 		}
 	}
 	return e.finishArchive(ctx, sb)
@@ -435,13 +444,26 @@ func (e *Engine) removeArchived(ctx context.Context, sb *Sandbox) error {
 		sb.release()
 		return fmt.Errorf("removing archived sandbox: %w", err)
 	}
+	e.forget(sb)
+	e.logger.Info("archived sandbox removed", "id", sb.ID)
+	return nil
+}
+
+// forgetVanished ends a sandbox whose container is gone before its state was
+// saved. No retry can save it, and it would hold its slot for ever. The last
+// good archive stays as it is.
+func (e *Engine) forgetVanished(sb *Sandbox) {
+	e.logger.Warn("the container of a sandbox is gone, ending it without a new archive", "id", sb.ID)
+	e.forget(sb)
+}
+
+// forget drops a sandbox whose container no longer exists and frees its slot.
+func (e *Engine) forget(sb *Sandbox) {
 	e.sandboxes.Delete(sb.ID)
 	if err := e.store.DeleteSandbox(sb.ID); err != nil {
 		e.logger.Warn("failed to delete sandbox from store", "id", sb.ID, "error", err)
 	}
 	e.decrementCount()
-	e.logger.Info("archived sandbox removed", "id", sb.ID)
-	return nil
 }
 
 func (e *Engine) saveQuietly(sb *Sandbox) {

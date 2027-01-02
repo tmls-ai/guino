@@ -6,6 +6,7 @@ import (
 	"context"
 	"crypto/rand"
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -219,4 +220,48 @@ func TestStateFilterRejectsTricks(t *testing.T) {
 	require.NoError(t, mw.Close())
 	err := newStateFilter([]string{"/root"}, 10<<10).copy(tar.NewReader(&many), tar.NewWriter(io.Discard), "")
 	assert.ErrorIs(t, err, errStateTooLarge)
+}
+
+// A container removed behind Guino's back cannot be archived any more. Its
+// sandbox ends and frees its slot; the last good archive stays as it is.
+func TestVanishedContainerFreesItsSlot(t *testing.T) {
+	for name, interrupted := range map[string]bool{"idle": false, "interrupted archive": true} {
+		t.Run(name, func(t *testing.T) {
+			env := newStateEnv(t, 1)
+			ctx := context.Background()
+			sb, err := env.eng.CreateSandbox(ctx, stateCfg("p1/gen-2.tar.zst"))
+			require.NoError(t, err)
+			if interrupted {
+				env.s3.set(func(f *fakeS3) { f.putStatus = http.StatusForbidden })
+				env.mock.UnpauseFn = func(context.Context, string) error { return errors.New("unpause failed") }
+				require.Error(t, env.eng.ArchiveSandbox(ctx, sb.ID, false))
+				env.s3.set(func(f *fakeS3) { f.putStatus = 0 })
+				clearBackoff(sb)
+			} else {
+				expire(sb)
+			}
+			puts := env.s3.puts
+
+			env.mock.PauseFn = func(string) error { return errors.New("no such container") }
+			env.mock.InfoErr = errors.New("daemon busy")
+			env.eng.reapNow()
+			_, err = env.eng.GetSandbox(sb.ID)
+			require.NoError(t, err, "Docker did not say that the container is gone")
+
+			env.mock.InfoErr = fmt.Errorf("inspecting: %w", runtime.ErrContainerNotFound)
+			clearBackoff(sb)
+			env.eng.reapNow()
+			_, err = env.eng.GetSandbox(sb.ID)
+			require.ErrorIs(t, err, ErrNotFound)
+			assert.Equal(t, 0, env.eng.HostStats().Count)
+			assert.Equal(t, puts, env.s3.puts, "nothing was uploaded")
+			records, err := env.store.ListSandboxes()
+			require.NoError(t, err)
+			assert.Empty(t, records)
+
+			env.mock.PauseFn, env.mock.InfoErr = nil, nil
+			_, err = env.eng.CreateSandbox(ctx, stateCfg("p1/gen-3.tar.zst"))
+			require.NoError(t, err, "the slot is free")
+		})
+	}
 }
