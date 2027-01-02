@@ -54,7 +54,7 @@ API 与仪表板位于 `http://127.0.0.1:8080`。此示例用于可信的本地�
 
 容器共享 Docker 主机内核，不适合作为互不信任租户之间的通用安全边界。根文件系统默认只读，启用 `no-new-privileges`，默认 PID 上限为 256。丢弃全部 Linux capabilities 后会恢复 `NET_BIND_SERVICE`、`CHOWN`、`SETUID`、`SETGID`、`DAC_OVERRIDE` 和 `FOWNER`。
 
-CPU 和内存默认**没有硬性上限**，上面的示例显式设置了限制。`internal` 网络仍可访问桥接网关、内置 DNS 和部分主机服务；默认模式 `none` 禁用外部网络，仅保留容器自身的回环接口，但无法消除共享内核和共享卷风险。`bridge` 允许未过滤的外连，需要显式开启。
+沙箱默认限制为 **2 核 CPU 和 2 GiB 内存**，可通过 `sandbox.default_cpu` 和 `sandbox.default_memory` 修改（`0` 表示无上限）；上面的示例设置了更低的限制。`internal` 网络仍可访问桥接网关、内置 DNS 和部分主机服务；默认模式 `none` 禁用外部网络，仅保留容器自身的回环接口，但无法消除共享内核和共享卷风险。`bridge` 允许未过滤的外连，需要显式开启。
 
 ## 安装、贡献与许可
 

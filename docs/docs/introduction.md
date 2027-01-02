@@ -23,4 +23,4 @@ The runtime does not phone a commercial service to execute code. Initial install
 
 ## Security scope
 
-Docker containers share the host kernel. Guino's controls reduce risk for local and self-hosted agent execution, but do not provide a universal hostile multi-tenant boundary. CPU and memory are unlimited unless configured; `internal` networking is not full isolation. Read [Security](security.md) before selecting a network mode or exposing the API.
+Docker containers share the host kernel. Guino's controls reduce risk for local and self-hosted agent execution, but do not provide a universal hostile multi-tenant boundary. A sandbox is limited to 2 CPUs and 2 GiB of memory unless configured; `internal` networking is not full isolation. Read [Security](security.md) before selecting a network mode or exposing the API.

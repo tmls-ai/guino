@@ -53,7 +53,7 @@ The machine opens at most 200 new connections per second. Its connections share 
 
 The limits for the disk decide how long a live database waits for its own writes. Without them, single writes of a service beside three busy sandboxes took more than 300 ms in our tests. Measure on your server, and use a disk of its own for the machine when no limit is low enough.
 
-Inside, all sandboxes together get 80 % of the memory, and each one half of it unless its create request says otherwise.
+Inside, all sandboxes together get 80 % of the memory, and each one half of it unless its create request says otherwise. Each can use all the CPUs. A machine installed before sandboxes had a default CPU limit needs `default_cpu: 0` under `sandbox` in its `/etc/guino/config.yaml` for that.
 
 When the server shuts down, it waits up to two minutes for the machine.
 

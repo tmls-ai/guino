@@ -80,8 +80,8 @@ Content-Type: application/json
 | `env` | object | `{}` | 环境变量 |
 | `workdir` | string | `""` | 工作目录 |
 | `timeout` | int | `1800` | 自动过期时间（秒，默认 30 分钟） |
-| `cpu` | int | `0` | CPU 限制，NanoCPU（1核 = 1e9） |
-| `memory` | int | `0` | 内存限制，字节（默认 0，无上限） |
+| `cpu` | int | `0` | CPU 限制，NanoCPU（1核 = 1e9）；`0` 使用 `sandbox.default_cpu`（2 核） |
+| `memory` | int | `0` | 内存限制，字节；`0` 使用 `sandbox.default_memory`（2 GiB） |
 | `ports` | array | `[]` | 端口映射（两个端口均为 1 到 65535） |
 
 响应 `201 Created`：
@@ -356,7 +356,7 @@ POST /api/v1/snapshots/{snapshotId}/restore
 
 从快照镜像创建新沙箱。新沙箱保留原沙箱的 CPU/内存/PID 限制、超时、tmpfs 挂载、工作目录和 `writable_rootfs`，且网络不会比原沙箱更开放；标签、端口、卷、主机绑定、S3 设置、`state`、`keep` 和 `name` 不会保留。原沙箱未设置的项使用服务器默认值。
 
-没有保存设置的旧快照将以服务器默认值恢复（除非另行配置，否则没有 CPU 和内存限制），且没有网络。如需其他设置，请使用 `"image": "den/snapshot:<快照 ID>"` 创建沙箱。
+没有保存设置的旧快照将以服务器默认值恢复（除非另行配置，否则限制为 2 核 CPU 和 2 GiB 内存），且没有网络。如需其他设置，请使用 `"image": "den/snapshot:<快照 ID>"` 创建沙箱。
 
 > **注意：** 创建时传入的环境变量会保存在快照镜像中。请像对待其中的密钥一样对待快照，不再需要时请将其删除。
 

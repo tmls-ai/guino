@@ -66,8 +66,8 @@ POST /api/v1/sandboxes
 | `env` | object | `{}` | Environment variables |
 | `workdir` | string | `""` | Working directory |
 | `timeout` | int | `1800` | Idle expiry in seconds (30 min; 24 hours with `keep`), refreshed by activity |
-| `cpu` | int | `0` | CPU in NanoCPUs (1e9 = 1 core) |
-| `memory` | int | `0` | Memory in bytes; default 0 means unlimited |
+| `cpu` | int | `0` | CPU in NanoCPUs (1e9 = 1 core); `0` uses `sandbox.default_cpu` (2 cores) |
+| `memory` | int | `0` | Memory in bytes; `0` uses `sandbox.default_memory` (2 GiB) |
 | `pid_limit` | int | `256` | Maximum processes and threads (cgroup `pids.max`); default 0 uses `sandbox.default_pid_limit` (256). Negative values return `400`. Browser workloads (Chrome, ffmpeg) need more: one Remotion render uses about 210 threads |
 | `ports` | array | `[]` | Port mappings; both ports are 1 to 65535 |
 | `storage` | object | `null` | Storage configuration (see below) |

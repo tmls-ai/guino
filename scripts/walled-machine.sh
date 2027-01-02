@@ -210,7 +210,7 @@ server: {host: 127.0.0.1, port: 8080, rate_limit_rps: 200, rate_limit_burst: 400
 auth: {enabled: true, api_keys: ["$(openssl rand -hex 24)"]}
 store: {path: /var/lib/guino/guino.db}
 runtime: {network_id: computers, default_network_mode: bridge, allow_unsafe_bridge: true, egress_profile: desktop}
-sandbox: {default_pid_limit: 4096, default_memory: $(($(awk '/^MemTotal/ { print $2 }' /proc/meminfo) * 512)), default_tmpfs: []}
+sandbox: {default_pid_limit: 4096, default_cpu: 0, default_memory: $(($(awk '/^MemTotal/ { print $2 }' /proc/meminfo) * 512)), default_tmpfs: []}
 EOF
   cat > /etc/systemd/system/guino.service <<'EOF'
 [Unit]

@@ -6,6 +6,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"time"
@@ -113,8 +114,8 @@ type SandboxConfig struct {
 	DefaultImage       string        `koanf:"default_image"`
 	DefaultTimeout     time.Duration `koanf:"default_timeout"`
 	MaxSandboxes       int           `koanf:"max_sandboxes"`
-	DefaultCPU         int64         `koanf:"default_cpu"`    // NanoCPUs
-	DefaultMemory      int64         `koanf:"default_memory"` // bytes
+	DefaultCPU         int64         `koanf:"default_cpu"`    // NanoCPUs, 0 = no limit
+	DefaultMemory      int64         `koanf:"default_memory"` // bytes, 0 = no limit
 	DefaultPidLimit    int64         `koanf:"default_pid_limit"`
 	AllowVolumes       bool          `koanf:"allow_volumes"`
 	AllowSharedVolumes bool          `koanf:"allow_shared_volumes"`
@@ -232,8 +233,8 @@ func DefaultConfig() *Config {
 			DefaultImage:         DefaultImage,
 			DefaultTimeout:       30 * time.Minute,
 			MaxSandboxes:         100,
-			DefaultCPU:           0, // 0 = no limit, shared across all containers
-			DefaultMemory:        0, // 0 = no limit, all containers share host RAM
+			DefaultCPU:           defaultCPU(runtime.NumCPU()),
+			DefaultMemory:        2 << 30,
 			DefaultPidLimit:      256,
 			AllowVolumes:         true,
 			AllowSharedVolumes:   true,
@@ -424,6 +425,12 @@ func (c *Config) Warnings() []string {
 		w = append(w, "network_mode=internal does NOT contain a sandbox: it still reaches the bridge gateway, the embedded DNS resolver and any host service bound to 0.0.0.0. Only network_mode=none is a tenant/egress boundary in v1")
 	}
 	return w
+}
+
+// defaultCPU is two cores, or one on a host with one: Docker refuses to create a
+// container with more CPUs than its host has.
+func defaultCPU(hostCPUs int) int64 {
+	return int64(min(2, hostCPUs)) * 1_000_000_000
 }
 
 // DefaultsNotice returns one line naming the closed defaults in use and how to

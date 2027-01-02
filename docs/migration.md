@@ -47,11 +47,27 @@ the network mode they were created with. Without a network setting, a create
 request with `ports` is now refused, and a snapshot of an `internal` or `bridge`
 sandbox is restored without network.
 
+## CPU and memory limits
+
+**Breaking:** a sandbox that sets no limits now gets 2 CPUs (1 on a host with
+one) and 2 GiB of memory. Both were unlimited. Work that needs more runs slower
+or is ended for using too much memory. Explicit values behave as before, and
+existing sandboxes keep their limits. To keep the old behaviour:
+
+```yaml
+sandbox:
+  default_cpu: 0
+  default_memory: 0
+```
+
+See [Changing the limits](docs/resources.md#changing-the-limits) for other values
+and for a single sandbox.
+
 ## Snapshots taken by an earlier build
 
 Snapshots now store the settings of their sandbox, and a restore applies them.
 A snapshot taken before this has none: it is restored without network and with
-the server defaults, which set no CPU or memory limit unless you configure one.
+the server defaults, which limit it to 2 CPUs and 2 GiB unless you configure others.
 To choose the settings, create a sandbox from its image,
 `den/snapshot:<snapshot id>`. Restored sandboxes now expire like any other
 sandbox. Sandboxes restored by an earlier build do not have the settings of

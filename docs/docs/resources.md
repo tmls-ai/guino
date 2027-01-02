@@ -4,13 +4,27 @@ Guino tracks host memory pressure and can throttle containers as pressure rises.
 
 | Setting | Default | Meaning |
 |---------|---------|---------|
-| `sandbox.default_cpu` | `0` | No hard CPU quota; NanoCPUs when nonzero |
-| `sandbox.default_memory` | `0` | No hard memory limit; bytes when nonzero |
+| `sandbox.default_cpu` | `2000000000` | CPU limit of a sandbox that sets none, in NanoCPUs: 2 cores, or 1 on a host with one. `0` means no limit |
+| `sandbox.default_memory` | `2147483648` | Memory limit of a sandbox that sets none, in bytes: 2 GiB. `0` means no limit |
 | `sandbox.default_pid_limit` | `256` | Per-container process limit |
 | `sandbox.max_sandboxes` | `100` | Maximum managed sandboxes |
 | `resource.overcommit_ratio` | `10.0` | Scheduling overcommit ratio |
 | `resource.monitor_interval` | `5s` | Host memory sampling interval |
 | `resource.enable_auto_throttle` | `true` | Lower each sandbox's soft limit (`memory.high`) under pressure (Linux only) |
+
+### Changing the limits
+
+For one sandbox, send `cpu` and `memory` in the create request (`guino create --cpu 4000000000 --memory 8589934592` for 4 cores and 8 GiB). A request cannot ask for more CPUs than the host has; `0` or no value uses the server default. If Docker runs on another machine with a single CPU, set `sandbox.default_cpu` to `1000000000`: Guino counts the CPUs of its own machine.
+
+For every new sandbox, set the server defaults:
+
+```yaml
+sandbox:
+  default_cpu: 4000000000      # 4 cores; 0 = no limit
+  default_memory: 8589934592   # 8 GiB; 0 = no limit
+```
+
+The environment variables are `GUINO_SANDBOX__DEFAULT_CPU` and `GUINO_SANDBOX__DEFAULT_MEMORY`. A process that goes over the memory limit is ended by the kernel, usually with exit code 137. Files in tmpfs mounts such as `/tmp` count as memory. Existing sandboxes keep the limits they were created with.
 
 The quickstart sets a one-core quota and 512 MiB memory limit. Do not assume default resource sharing guarantees a particular number of active workloads or prevents host OOM events.
 

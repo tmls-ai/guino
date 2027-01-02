@@ -41,8 +41,8 @@ guino create --image ubuntu:24.04 --timeout 300 --cpu 1000000000 --memory 536870
 |------|------|--------------|
 | `--image` | string | Server default; `guino/default:latest` unless configured |
 | `--timeout` | seconds or duration | Server lifetime default, normally 1800 seconds |
-| `--cpu` | int64 | Server CPU default, normally 0/unlimited; NanoCPUs |
-| `--memory` | int64 | Server memory default, normally 0/unlimited; bytes |
+| `--cpu` | int64 | Server CPU default, normally 2 cores; NanoCPUs |
+| `--memory` | int64 | Server memory default, normally 2 GiB; bytes |
 
 Creation prints the sandbox ID. `--timeout` takes seconds (`3600`) or a duration (`1h`, `90s`). The default image must be built locally, or choose an image already available to Docker.
 
