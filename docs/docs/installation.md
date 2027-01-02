@@ -4,7 +4,7 @@ Guino currently installs from this source checkout. Published Guino binaries, np
 
 ## Requirements
 
-- Go **1.25.7 or newer**, as declared in `go.mod`.
+- Go **1.27.5 or newer**, as declared in `go.mod`.
 - A running Docker daemon with Linux container support and access to its socket.
 - Internet access for initial Go dependencies and image downloads, or an existing offline cache.
 

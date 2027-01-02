@@ -37,3 +37,15 @@ jobs:
         with:
           # Keep result identity stable when matrix build modes change.
           category: .github/workflows/security.yml:codeql/language:${{ matrix.language }}
+  govulncheck:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      # Fails only when Guino's code reaches a vulnerable symbol. Advisories for
+      # daemon side code in github.com/docker/docker, which have no fixed release
+      # on that module path, are listed with `-show verbose` but do not fail it.
+      - name: Check for known vulnerabilities
+        run: go run golang.org/x/vuln/cmd/govulncheck@v1.11.0 -show verbose ./...

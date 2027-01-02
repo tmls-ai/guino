@@ -37,7 +37,7 @@ Configure execution limits and networking on your Docker host, keep useful state
 
 ## Quickstart
 
-You need **Go 1.25.7+**, **Git** and a running **Docker daemon with Linux container support**. Your user must be able to access Docker. On macOS, Docker Desktop or another local Linux VM provides the container host. Initial dependency and image downloads need internet access.
+You need **Go 1.27.5+**, **Git** and a running **Docker daemon with Linux container support**. Your user must be able to access Docker. On macOS, Docker Desktop or another local Linux VM provides the container host. Initial dependency and image downloads need internet access.
 
 ### 1. Build and start
 

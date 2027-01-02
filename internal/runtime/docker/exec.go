@@ -183,13 +183,13 @@ func (r *DockerRuntime) finishExec(ctx context.Context, execID string, read <-ch
 				return info.ExitCode, err != nil, nil
 			case <-time.After(drainTimeout):
 				closeConn()
-				<-read
+				<-read //nolint:errcheck // only waits for the reader to end
 				return info.ExitCode, true, nil
 			}
 		}
 	}
 	closeConn()
-	<-read
+	<-read //nolint:errcheck // only waits for the reader to end
 	return 0, false, context.Cause(ctx)
 }
 
