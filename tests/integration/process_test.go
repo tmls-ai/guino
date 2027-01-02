@@ -82,6 +82,13 @@ func TestIntegration_Sessions_DefaultImage(t *testing.T) {
 		assert.NoError(c, err)
 		assert.Contains(c, logs, "answer=42")
 	}, 10*time.Second, 200*time.Millisecond)
+
+	require.NoError(t, eng.CreateSession(ctx, sb.ID, "other"))
+	require.NoError(t, eng.DeleteSession(ctx, sb.ID, "web"))
+	left, err := eng.ListSessions(ctx, sb.ID)
+	require.NoError(t, err)
+	assert.Equal(t, []string{"other"}, left)
+	require.ErrorIs(t, eng.SessionExec(ctx, sb.ID, "web", "true"), engine.ErrSessionNotFound)
 }
 
 // With KillOnTimeout a command out of time is gone together with its children,

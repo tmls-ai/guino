@@ -46,10 +46,12 @@ docker compose -p guino-integration -f tests/integration/docker-compose.minio.ym
 The fixture publishes localhost ports 9000/9001; use an isolated test host if
 they are occupied. Set `MINIO_ENDPOINT` when using another seeded MinIO service.
 The full suite includes tests under both `internal/` and `tests/`. Host-published
-port tests require the test process to run on the Docker host. CI explicitly
-leaves those two proofs to the required `native-host` job when testing a remote
-Docker-in-Docker daemon. `make e2e-network` adds real CLI/API network checks;
+port tests and the port proxy test require the test process to run on the Docker
+host. CI explicitly leaves those three to the required `native-host` job when
+testing a remote Docker-in-Docker daemon. `make e2e-network` adds real CLI/API network checks;
 its positive native-Linux attestation leg cannot be verified on Docker Desktop.
+`scripts/e2e-egress.sh` proves the desktop egress profile; it changes the firewall,
+so run it on a throwaway Linux machine only.
 
 ### Running the Server
 
