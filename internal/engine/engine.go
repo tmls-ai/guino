@@ -347,7 +347,9 @@ func (e *Engine) CreateSandbox(ctx context.Context, cfg runtime.SandboxConfig) (
 	if err := e.admit(false, cfg.Storage); err != nil {
 		return nil, err
 	}
-	defer e.doneCreating(cfg.Storage)
+	defer e.doneCreating()
+	freeVolumes := sync.OnceFunc(func() { e.freeVolumes(cfg.Storage) })
+	defer freeVolumes()
 
 	// Apply defaults
 	if cfg.Image == "" {
@@ -394,6 +396,10 @@ func (e *Engine) CreateSandbox(ctx context.Context, cfg runtime.SandboxConfig) (
 		return nil, fmt.Errorf("%w: %w", ErrInvalidStorage, err)
 	}
 	cfg.TmpfsMap = tmpfsMap
+	if err := preferMounts(&cfg); err != nil {
+		e.decrementCount()
+		return nil, err
+	}
 	if err := checkStateMounts(&cfg); err != nil {
 		e.decrementCount()
 		return nil, err
@@ -441,6 +447,7 @@ func (e *Engine) CreateSandbox(ctx context.Context, cfg runtime.SandboxConfig) (
 
 	// Store sandbox before hooks so it's discoverable during S3 init
 	e.sandboxes.Store(id, sandbox)
+	freeVolumes() // isVolumeInUse sees them from here on
 	if err := e.saveSandbox(sandbox); err != nil {
 		if cfg.Keep {
 			// Without its record the next start of Guino would not know it.

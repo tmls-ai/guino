@@ -74,10 +74,15 @@ func (e *Engine) admit(start bool, sc *runtime.StorageConfig) error {
 	return nil
 }
 
-func (e *Engine) doneCreating(sc *runtime.StorageConfig) {
+func (e *Engine) doneCreating() {
+	e.mu.Lock()
+	e.creating--
+	e.mu.Unlock()
+}
+
+func (e *Engine) freeVolumes(sc *runtime.StorageConfig) {
 	e.mu.Lock()
 	defer e.mu.Unlock()
-	e.creating--
 	if sc != nil && !e.config.AllowSharedVolumes {
 		for _, vol := range sc.Volumes {
 			delete(e.creatingVolumes, vol.Name)
@@ -143,6 +148,36 @@ func (e *Engine) validateState(cfg *runtime.SandboxConfig) error {
 	target := *st
 	target.Bucket = sc.Bucket
 	cfg.State = &target
+	return nil
+}
+
+// preferMounts drops a default tmpfs where the request mounts a volume or a
+// folder. Docker keeps the tmpfs of two mounts on one path and says nothing, so
+// files meant to last would be gone with the container.
+func preferMounts(cfg *runtime.SandboxConfig) error {
+	targets := make([]string, 0, len(cfg.HostBinds))
+	for _, bind := range cfg.HostBinds {
+		targets = append(targets, path.Clean(bind.MountPath))
+	}
+	requested := map[string]bool{}
+	if cfg.Storage != nil {
+		for _, vol := range cfg.Storage.Volumes {
+			targets = append(targets, path.Clean(vol.MountPath))
+		}
+		for _, t := range cfg.Storage.Tmpfs {
+			requested[path.Clean(t.Path)] = true
+		}
+	}
+	for _, target := range targets {
+		if requested[target] {
+			return fmt.Errorf("%w: %s is both a tmpfs and another mount", ErrInvalidStorage, target)
+		}
+		for at := range cfg.TmpfsMap {
+			if path.Clean(at) == target {
+				delete(cfg.TmpfsMap, at)
+			}
+		}
+	}
 	return nil
 }
 
