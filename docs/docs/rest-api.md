@@ -123,7 +123,7 @@ Response `201`:
 ```
 GET    /api/v1/sandboxes          → List all sandboxes
 GET    /api/v1/sandboxes/{id}     → Get sandbox details
-POST   /api/v1/sandboxes/{id}/stop → Stop sandbox
+POST   /api/v1/sandboxes/{id}/stop → Stop sandbox (still expires at expires_at, unless created with keep)
 POST   /api/v1/sandboxes/{id}/start → Start a stopped sandbox
 DELETE /api/v1/sandboxes/{id}     → Destroy sandbox (204)
 POST   /api/v1/sandboxes/{id}/lease → Keep it from idling out until now plus ttl_seconds
