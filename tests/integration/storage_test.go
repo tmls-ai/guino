@@ -5,6 +5,7 @@ package integration
 import (
 	"bytes"
 	"context"
+	"fmt"
 	"io"
 	"log/slog"
 	"net"
@@ -160,6 +161,27 @@ func TestIntegration_VolumePersistence(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, 0, result.ExitCode)
 	assert.Contains(t, result.Stdout, "persistent data")
+}
+
+// A volume on the path of a default tmpfs is mounted, not silently left out.
+func TestIntegration_VolumeOnADefaultTmpfsPath(t *testing.T) {
+	eng := newIntegrationEngine(t)
+	ctx := context.Background()
+	cfg := runtime.SandboxConfig{Storage: &runtime.StorageConfig{
+		Volumes: []runtime.VolumeMount{{Name: fmt.Sprintf("home-%d", time.Now().UnixNano()), MountPath: "/home/sandbox"}},
+	}}
+	first, err := eng.CreateSandbox(ctx, cfg)
+	require.NoError(t, err)
+	res, err := eng.Exec(ctx, first.ID, runtime.ExecOpts{Cmd: []string{"sh", "-c", "echo kept > /home/sandbox/f"}})
+	require.NoError(t, err)
+	require.Equal(t, 0, res.ExitCode, res.Stderr)
+	require.NoError(t, eng.DestroySandbox(ctx, first.ID))
+
+	second, err := eng.CreateSandbox(ctx, cfg)
+	require.NoError(t, err)
+	res, err = eng.Exec(ctx, second.ID, runtime.ExecOpts{Cmd: []string{"cat", "/home/sandbox/f"}})
+	require.NoError(t, err)
+	assert.Equal(t, "kept\n", res.Stdout, res.Stderr)
 }
 
 func TestIntegration_SharedVolume(t *testing.T) {
