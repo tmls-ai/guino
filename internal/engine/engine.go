@@ -1496,6 +1496,9 @@ func (e *Engine) s3UploadDir(ctx context.Context, id string, client *storage.S3C
 		// Join the configured prefix and relative path with one separator;
 		// a trailing slash in Prefix must not create an unreachable // key.
 		relative := strings.TrimPrefix(strings.TrimPrefix(f.Path, basePath), "/")
+		if relative == "" { // the sync path is a file
+			relative = filepath.Base(f.Path)
+		}
 		key := relative
 		if prefix != "" {
 			key = strings.TrimRight(prefix, "/") + "/" + relative

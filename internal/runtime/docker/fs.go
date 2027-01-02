@@ -45,7 +45,7 @@ func lsError(path, id, stderr string) error {
 // ends inside the container too.
 func (r *DockerRuntime) ReadFile(ctx context.Context, id string, path string) ([]byte, error) {
 	out, err := r.exec(ctx, id, runtime.ExecOpts{
-		Cmd:     []string{"head", "-c", strconv.Itoa(maxReadFileSize + 1), path},
+		Cmd:     readFileCmd(path),
 		Timeout: fileTimeout,
 	}, maxReadFileSize+1)
 	if err != nil {
@@ -62,6 +62,13 @@ func (r *DockerRuntime) ReadFile(ctx context.Context, id string, path string) ([
 	}
 
 	return out.stdout.Bytes(), nil
+}
+
+// readFileCmd prints the file. It names a directory itself: BusyBox head only
+// says "Input/output error" for one.
+func readFileCmd(path string) []string {
+	return []string{"sh", "-c", `if [ -d "$1" ]; then echo "Is a directory" >&2; exit 1; fi; exec head -c "$2" "$1"`,
+		"sh", path, strconv.Itoa(maxReadFileSize + 1)}
 }
 
 // WriteFile writes a file to the container using exec-based approach.
