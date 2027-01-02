@@ -23,6 +23,7 @@ builds:
       - -X main.version={{.Version}}
       - -X main.commit={{.Commit}}
       - -X main.buildDate={{.Date}}
+      - -X github.com/tmls-ai/guino/internal/config.DefaultImage=ghcr.io/tmls-ai/guino/default:{{.Tag}}
 
 archives:
   - id: default

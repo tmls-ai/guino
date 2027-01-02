@@ -413,6 +413,9 @@ jobs:
           tar -xzf "dist/guino_${version}_linux_amd64.tar.gz" -C "$RUNNER_TEMP/unpacked"
           "$RUNNER_TEMP/unpacked/guino" version | tee "$RUNNER_TEMP/version.txt"
           grep -qF "guino ${version} " "$RUNNER_TEMP/version.txt"
+          # A release has no checkout to build the default image from.
+          "$RUNNER_TEMP/unpacked/guino" create --help > "$RUNNER_TEMP/help.txt"
+          grep -qF "default: ghcr.io/tmls-ai/guino/default:v" "$RUNNER_TEMP/help.txt"
       # arm64 is emulated and slow, so a pull request builds it only when it
       # touches what the image or the release is made of.
       - name: Choose the image platforms

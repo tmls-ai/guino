@@ -203,6 +203,10 @@ type LogConfig struct {
 	Format string `koanf:"format"` // "text", "json"
 }
 
+// DefaultImage is the image of a sandbox that names none: the one a checkout
+// builds. A release sets it to the image published with it (.goreleaser.yml).
+var DefaultImage = "guino/default:latest"
+
 // DefaultConfig returns a Config with sensible defaults.
 func DefaultConfig() *Config {
 	return &Config{
@@ -225,7 +229,7 @@ func DefaultConfig() *Config {
 			DefaultNetworkMode: "none",
 		},
 		Sandbox: SandboxConfig{
-			DefaultImage:         "guino/default:latest",
+			DefaultImage:         DefaultImage,
 			DefaultTimeout:       30 * time.Minute,
 			MaxSandboxes:         100,
 			DefaultCPU:           0, // 0 = no limit, shared across all containers
