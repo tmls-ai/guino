@@ -6,9 +6,11 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
+	"github.com/go-viper/mapstructure/v2"
 	"github.com/knadh/koanf/parsers/yaml"
 	"github.com/knadh/koanf/providers/env"
 	"github.com/knadh/koanf/providers/file"
@@ -111,7 +113,6 @@ type SandboxConfig struct {
 	DefaultCPU         int64         `koanf:"default_cpu"`    // NanoCPUs
 	DefaultMemory      int64         `koanf:"default_memory"` // bytes
 	DefaultPidLimit    int64         `koanf:"default_pid_limit"`
-	WarmPoolSize       int           `koanf:"warm_pool_size"`
 	AllowVolumes       bool          `koanf:"allow_volumes"`
 	AllowSharedVolumes bool          `koanf:"allow_shared_volumes"`
 	AllowS3            bool          `koanf:"allow_s3"`
@@ -227,7 +228,6 @@ func DefaultConfig() *Config {
 			DefaultCPU:           0, // 0 = no limit, shared across all containers
 			DefaultMemory:        0, // 0 = no limit, all containers share host RAM
 			DefaultPidLimit:      256,
-			WarmPoolSize:         0,
 			AllowVolumes:         true,
 			AllowSharedVolumes:   true,
 			AllowS3:              true,
@@ -284,9 +284,6 @@ func (c *Config) Validate() error {
 	}
 	if c.Sandbox.MaxVolumesPerSandbox < 0 {
 		return fmt.Errorf("max_volumes_per_sandbox must be non-negative")
-	}
-	if c.Sandbox.WarmPoolSize < 0 {
-		return fmt.Errorf("warm_pool_size must be non-negative")
 	}
 	if c.Auth.Enabled && len(c.Auth.APIKeys) == 0 {
 		return fmt.Errorf("auth is enabled but no api_keys configured")
@@ -440,6 +437,19 @@ func warnLegacyEnv(name string) {
 	_, _ = fmt.Fprintf(os.Stderr, "Warning: %s is deprecated; use GUINO_%s. DEN_ aliases are supported through 0.1.x.\n", name, strings.TrimPrefix(name, "DEN_"))
 }
 
+// unknownSettings returns the loaded settings that no field of Config takes.
+func unknownSettings(k *koanf.Koanf) []string {
+	var found mapstructure.Metadata
+	// An error is one that the real decoding has already returned.
+	_ = k.UnmarshalWithConf("", &Config{}, koanf.UnmarshalConf{DecoderConfig: &mapstructure.DecoderConfig{
+		DecodeHook:       mapstructure.StringToTimeDurationHookFunc(),
+		WeaklyTypedInput: true,
+		Metadata:         &found,
+	}})
+	slices.Sort(found.Unused)
+	return found.Unused
+}
+
 // Load reads a YAML file and environment variables. With no explicit path,
 // guino.yaml is preferred over the deprecated den.yaml fallback. GUINO_ variables
 // override DEN_ aliases, which override file settings. Use __ as the nesting
@@ -478,6 +488,11 @@ func Load(path string) (*Config, error) {
 					warnLegacyEnv(name)
 				}
 			}
+			// Every setting sits in a section. A name without one belongs to a
+			// client, such as GUINO_URL.
+			if !strings.Contains(name, "__") {
+				return ""
+			}
 			return strings.ReplaceAll(strings.ToLower(strings.TrimPrefix(name, prefix)), "__", ".")
 		}), nil); err != nil {
 			return nil, fmt.Errorf("loading env config: %w", err)
@@ -486,6 +501,9 @@ func Load(path string) (*Config, error) {
 
 	if err := k.Unmarshal("", cfg); err != nil {
 		return nil, fmt.Errorf("unmarshalling config: %w", err)
+	}
+	for _, name := range unknownSettings(k) {
+		_, _ = fmt.Fprintf(os.Stderr, "Warning: Guino has no setting %s; it is ignored. Check its spelling and section, or remove it.\n", name)
 	}
 
 	// Validate is wired into the load path so structural guards (notably the

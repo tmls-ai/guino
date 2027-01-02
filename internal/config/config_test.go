@@ -1,11 +1,16 @@
 package config
 
 import (
+	"io"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
+	"github.com/knadh/koanf/parsers/yaml"
+	"github.com/knadh/koanf/providers/file"
+	"github.com/knadh/koanf/v2"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -211,4 +216,35 @@ func TestValidate_DefaultTimeoutNeedsAUnit(t *testing.T) {
 		}
 		assert.Equal(t, ok, err == nil, "%s: %v", value, err)
 	}
+}
+
+func TestUnknownSettingsAreNamed(t *testing.T) {
+	t.Chdir(t.TempDir())
+	require.NoError(t, os.WriteFile("guino.yaml", []byte("sever:\n  port: 1\nserver:\n  prot: 9000\n  port: 9001\nsandbox:\n  warm_pool_size: 2\n  default_timeout: 5m\n"), 0o600))
+	t.Setenv("GUINO_AUTH__ENABLE", "true")
+	t.Setenv("GUINO_URL", "http://localhost:8080") // read by the client commands
+
+	r, w, err := os.Pipe()
+	require.NoError(t, err)
+	stderr := os.Stderr
+	os.Stderr = w
+	cfg, err := Load("")
+	os.Stderr = stderr
+	require.NoError(t, err)
+	require.NoError(t, w.Close())
+	out, err := io.ReadAll(r)
+	require.NoError(t, err)
+
+	assert.Equal(t, 9001, cfg.Server.Port)
+	for _, name := range []string{"sever", "server.prot", "sandbox.warm_pool_size", "auth.enable"} {
+		assert.Contains(t, string(out), "no setting "+name+";")
+	}
+	assert.Equal(t, 4, strings.Count(string(out), "Warning:"), string(out))
+}
+
+// The example must stay free of names that Guino does not know.
+func TestExampleHasOnlyKnownSettings(t *testing.T) {
+	k := koanf.New(".")
+	require.NoError(t, k.Load(file.Provider("../../guino.example.yaml"), yaml.Parser()))
+	assert.Empty(t, unknownSettings(k))
 }

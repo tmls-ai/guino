@@ -15,7 +15,7 @@ Guino 是一个单一可执行文件，同时作为服务器和 CLI 客户端使
 --server string    客户端命令的 API 服务器地址（默认：http://localhost:8080）
 ```
 
-本指南以 [英文 CLI 参考](../cli.md)为准。`--timeout` 使用整数秒。未经配置的 `serve` 默认组合会被网络安全守卫拒绝，请先完成[快速开始](../docs/quick-start.md)。
+本指南以 [英文 CLI 参考](../cli.md)为准。`--timeout` 使用整数秒，或时长，例如 `1h`。未经配置的 `serve` 默认组合会被网络安全守卫拒绝，请先完成[快速开始](../docs/quick-start.md)。
 
 服务器地址也可通过 `GUINO_URL` 环境变量设置。
 
