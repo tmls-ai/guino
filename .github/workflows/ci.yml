@@ -203,7 +203,8 @@ jobs:
           # Docker publishes on the service container's loopback, not this
           # runner's. Both positive and negative host-port proofs are mandatory
           # in native-host below; neither can be proven by this remote daemon.
-          native_only='^(TestIntegration_Network_BridgePublishedPortReachable|TestIntegration_Network_InternalNoHostPublish)$'
+          # The port proxy dials the sandbox's own address, so it is there too.
+          native_only='^(TestIntegration_Network_BridgePublishedPortReachable|TestIntegration_Network_InternalNoHostPublish|TestIntegration_ProxyHTTPAndWebSocket)$'
           expected=$(grep -rhoE '^func (TestIntegration_[A-Za-z0-9_]+)\(' \
             tests/integration internal 2>/dev/null \
             | awk '{print $2}' | sed 's/($//' | sort -u \
@@ -309,7 +310,7 @@ jobs:
             echo "::error::min-test-count gate failed: ran=$ran expected>=$expected"
             exit 1
           fi
-          for proof in TestIntegration_Network_BridgePublishedPortReachable TestIntegration_Network_InternalNoHostPublish; do
+          for proof in TestIntegration_Network_BridgePublishedPortReachable TestIntegration_Network_InternalNoHostPublish TestIntegration_ProxyHTTPAndWebSocket; do
             grep -Fq -- "--- PASS: $proof " /tmp/itest-native.out \
               || { echo "::error::$proof must PASS on native-host"; exit 1; }
           done
@@ -334,6 +335,13 @@ jobs:
             /tmp/e2e-native.out \
             || { echo "::error::Leg D did not assert the committed attestation literal"; exit 1; }
           echo "Leg D EXECUTED and PASSED on native unix-socket Docker."
+
+      # Last in this job: it changes the runner's firewall.
+      - name: e2e egress proof, the desktop profile keeps sandboxes off the local network
+        run: |
+          set -euo pipefail
+          go build -o /tmp/guino-egress ./cmd/guino
+          sudo GUINO_E2E_LOCAL_NATIVE=1 bash scripts/e2e-egress.sh /tmp/guino-egress
 
   sdk-test:
     runs-on: ubuntu-latest

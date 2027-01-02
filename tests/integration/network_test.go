@@ -297,3 +297,58 @@ func TestIntegration_Network_DefaultSettingsLoopbackOnly(t *testing.T) {
 		assert.Equal(t, "lo", fields[1], "only loopback may have an address: %s", line)
 	}
 }
+
+// A network left from another mode is only reported, until the operator allows
+// the repair: then its sandboxes are stopped and it is made anew.
+func TestIntegration_Network_ReconcileAfterAModeChange(t *testing.T) {
+	ctx := context.Background()
+	name := fmt.Sprintf("den-itest-reconcile-%d", time.Now().UnixNano())
+	st, err := store.NewBoltStore(t.TempDir() + "/test.db")
+	require.NoError(t, err)
+	defer st.Close()
+	newRuntime := func(mode runtime.NetworkMode, repair bool) *docker.DockerRuntime {
+		rt, err := docker.New(docker.WithNetworkID(name), docker.WithNetworkMode(mode), docker.WithReconcileNetwork(repair),
+			docker.WithAllowUnsafeBridge(true), docker.WithLogger(slog.Default()))
+		require.NoError(t, err)
+		return rt
+	}
+	newEngine := func(rt *docker.DockerRuntime, mode runtime.NetworkMode) *engine.Engine {
+		return engine.NewEngine(rt, st, config.SandboxConfig{DefaultImage: netTestImage, DefaultTimeout: 5 * time.Minute, MaxSandboxes: 10},
+			config.S3Config{}, config.DefaultConfig().Resource, netpolicy.Policy{DefaultMode: mode}, slog.Default())
+	}
+	internal := func() string {
+		out, err := exec.Command("docker", "network", "inspect", "-f", "{{.Id}} {{.Internal}}", name).CombinedOutput()
+		require.NoError(t, err, string(out))
+		return strings.TrimSpace(string(out))
+	}
+
+	rt := newRuntime(runtime.NetworkModeInternal, false)
+	require.NoError(t, rt.EnsureNetwork(ctx))
+	t.Cleanup(func() { _ = exec.Command("docker", "network", "rm", name).Run() })
+	eng := newEngine(rt, runtime.NetworkModeInternal)
+	sb, err := eng.CreateSandbox(ctx, runtime.SandboxConfig{})
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = rt.Remove(ctx, sb.ID) })
+	eng.ShutdownOwned(func(string) bool { return false })
+	old := internal()
+	require.Contains(t, old, "true")
+
+	require.ErrorContains(t, newRuntime(runtime.NetworkModeBridge, false).Reconcile(ctx, st), "reconcile_network")
+	require.Equal(t, old, internal())
+	info, err := rt.Info(ctx, sb.ID)
+	require.NoError(t, err)
+	require.Equal(t, runtime.StatusRunning, info.Status, "without the setting nothing is touched")
+
+	rt = newRuntime(runtime.NetworkModeBridge, true)
+	require.NoError(t, rt.Reconcile(ctx, st))
+	repaired := internal()
+	require.NotEqual(t, old, repaired)
+	require.Contains(t, repaired, "false")
+	info, err = rt.Info(ctx, sb.ID)
+	require.NoError(t, err)
+	require.Equal(t, runtime.StatusStopped, info.Status)
+	require.Empty(t, info.IP)
+
+	require.NoError(t, rt.Reconcile(ctx, st), "a repaired network needs no second repair")
+	require.Equal(t, repaired, internal())
+}

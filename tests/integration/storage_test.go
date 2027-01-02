@@ -49,7 +49,7 @@ func getTestS3Config() config.S3Config {
 	}
 }
 
-func newIntegrationEngine(t *testing.T) *engine.Engine {
+func newIntegrationEngine(t *testing.T, change ...func(*config.SandboxConfig)) *engine.Engine {
 	t.Helper()
 
 	dir := t.TempDir()
@@ -83,6 +83,9 @@ func newIntegrationEngine(t *testing.T) *engine.Engine {
 			{Path: "/run", Size: "32m"},
 			{Path: "/var/tmp", Size: "32m"},
 		},
+	}
+	for _, f := range change {
+		f(&cfg)
 	}
 
 	eng := engine.NewEngine(rt, st, cfg, getTestS3Config(), config.DefaultConfig().Resource, netpolicy.Policy{}, logger)
